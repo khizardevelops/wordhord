@@ -1,0 +1,9 @@
+node_modules/
+.wxt/
+.output/
+dist/
+coverage/
+bun.lockb
+.bun/
+*.log
+.DS_Store

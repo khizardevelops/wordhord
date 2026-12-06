@@ -1,0 +1,43 @@
+{
+  "name": "wordhord",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Local-first language-immersion browser extension: highlight, translate, save and review vocabulary while reading.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "postinstall": "wxt prepare",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/chrome": "0.3.10",
+    "@types/node": "26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
+    "@wxt-dev/module-svelte": "2.0.5",
+    "eslint": "10.16.0",
+    "fake-indexeddb": "6.2.9",
+    "jsdom": "31.0.1",
+    "prettier": "3.10.2",
+    "prettier-plugin-svelte": "4.2.0",
+    "svelte": "5.60.2",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2",
+    "wxt": "0.21.5"
+  },
+  "dependencies": {
+    "@internationalized/date": "3.12.4",
+    "dexie": "4.4.7",
+    "ts-fsrs": "6.0.1"
+  }
+}

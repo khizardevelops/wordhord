@@ -1,0 +1,98 @@
+@import 'tailwindcss';
+
+/*
+ * Wordhord "core glass" design tokens (context § 9).
+ * Phase 1 uses these tokens directly; Phase 2 adds the full animated aesthetic.
+ */
+
+:root {
+  --glass-bg: var(--glass-bg-light);
+  --glass-border: var(--glass-border-light);
+  --glass-text: #18181b;
+  --glass-text-muted: rgba(24, 24, 27, 0.62);
+
+  --glass-blur: 20px;
+  --glass-saturate: 160%;
+  --shadow-glass: 0 12px 32px -8px rgba(15, 23, 42, 0.12);
+  --specular-top: inset 0 1px 0 0 rgba(255, 255, 255, 0.6);
+
+  --highlight-saved-bg: rgba(250, 204, 21, 0.24);
+  --highlight-saved-line: rgba(234, 179, 8, 0.65);
+  --highlight-due-bg: rgba(52, 211, 153, 0.24);
+  --highlight-due-line: rgba(16, 185, 129, 0.75);
+
+  --font-mono:
+    'JetBrains Mono', 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@theme {
+  --color-glass-bg-light: rgba(255, 255, 255, 0.72);
+  --color-glass-border-light: rgba(255, 255, 255, 0.45);
+
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-mono: 'JetBrains Mono', 'Geist Mono', ui-monospace, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --glass-bg: var(--glass-bg-dark);
+    --glass-border: var(--glass-border-dark);
+    --glass-text: #fafafa;
+    --glass-text-muted: rgba(250, 250, 250, 0.64);
+    --shadow-glass: 0 12px 32px -8px rgba(0, 0, 0, 0.45);
+    --specular-top: inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+  }
+}
+
+/* Raw light/dark token values, kept verbatim from the design spec. */
+:root {
+  --glass-bg-light: rgba(255, 255, 255, 0.72);
+  --glass-bg-dark: rgba(24, 24, 27, 0.72);
+  --glass-border-light: rgba(255, 255, 255, 0.45);
+  --glass-border-dark: rgba(255, 255, 255, 0.1);
+}
+
+@layer components {
+  .glass-surface {
+    background-color: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 14px;
+    box-shadow: var(--specular-top), var(--shadow-glass);
+    color: var(--glass-text);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  }
+
+  .glass-hairline {
+    border: 1px solid var(--glass-border);
+  }
+
+  .glass-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  .glass-focus:focus-visible {
+    outline: 2px solid rgba(59, 130, 246, 0.85);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+}
+
+/* Highlight rules are injected into the host page by the content script. */
+::highlight(ml-saved) {
+  background-color: var(--highlight-saved-bg);
+  text-decoration: underline;
+  text-decoration-color: var(--highlight-saved-line);
+  text-decoration-thickness: 1.5px;
+}
+
+::highlight(ml-due) {
+  background-color: var(--highlight-due-bg);
+  text-decoration: underline;
+  text-decoration-color: var(--highlight-due-line);
+  text-decoration-thickness: 1.5px;
+}
