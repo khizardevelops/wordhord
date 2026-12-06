@@ -1,3 +1,9 @@
+// Vite's `?inline` suffix returns a CSS module's text instead of injecting it.
+declare module '*?inline' {
+  const css: string;
+  export default css;
+}
+
 // Ambient declarations for Svelte 5 single-file components imported from TypeScript.
 // WXT compiles `.svelte` through @sveltejs/vite-plugin-svelte; `tsc --noEmit` needs to
 // know the module shape. Component props are typed at the call site by the editor

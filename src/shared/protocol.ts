@@ -24,6 +24,8 @@ export interface ScanMatch {
   end: number;
   cardId: string | null;
   state: CardState | null;
+  /** True when the card is due, which selects the emerald highlight palette. */
+  due: boolean;
 }
 
 export interface ScanTextResponse {

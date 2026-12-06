@@ -86,6 +86,7 @@ export class ScanPageService {
         end: range.end,
         cardId: best.card.id,
         state: best.card.state,
+        due: best.due <= nowIso,
       });
     }
 
