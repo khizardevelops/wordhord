@@ -7,6 +7,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "wxt",
+    "dev:browser": "bunx @puppeteer/browsers install chrome@stable --path .cache/browsers",
     "build": "wxt build",
     "zip": "wxt zip",
     "postinstall": "wxt prepare",

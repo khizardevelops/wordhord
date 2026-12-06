@@ -20,6 +20,12 @@
       "~/*": ["./src/*"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.d.ts", "wxt.config.ts", "vitest.config.ts"],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.d.ts",
+    "wxt.config.ts",
+    "wxt.dev-runner.ts",
+    "vitest.config.ts"
+  ],
   "exclude": ["node_modules", ".wxt", ".output"]
 }

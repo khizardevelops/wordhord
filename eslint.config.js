@@ -2,7 +2,14 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['node_modules/**', '.wxt/**', '.output/**', 'coverage/**', 'dist/**'],
+    ignores: [
+      'node_modules/**',
+      '.wxt/**',
+      '.output/**',
+      '.cache/**',
+      'coverage/**',
+      'dist/**',
+    ],
   },
   ...tseslint.configs.recommended,
   {

@@ -1,7 +1,13 @@
+import { join } from 'node:path';
 import { defineConfig } from 'wxt';
 import tailwindcss from '@tailwindcss/vite';
+import { createDevChromeRunner, findBundledChrome } from './wxt.dev-runner';
 
-// Phase 1: Chrome MV3 only. Firefox support arrives in Phase 3 as a lifecycle port.
+// Dev mode needs a browser that can load an unpacked build: branded Chrome 137+ ignores
+// `--load-extension`, so `bun run dev` drives the Chrome for Testing build installed by
+// `bun run dev:browser` when it is present.
+const chromeBinary = findBundledChrome();
+
 export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-svelte'],
@@ -21,6 +27,16 @@ export default defineConfig({
     plugins: [tailwindcss()],
   }),
   hooks: {
+    'config:resolved': (wxt) => {
+      if (!chromeBinary) {
+        return;
+      }
+      wxt.runner = createDevChromeRunner({
+        binary: chromeBinary,
+        outDir: wxt.config.outDir,
+        profileDir: join(process.cwd(), '.cache', 'dev-profile'),
+      });
+    },
     // WXT always emits `open_in_tab: false` for the generated options entrypoint;
     // settings are a full page, so patch it after manifest generation.
     'build:manifestGenerated': (_wxt, manifest) => {

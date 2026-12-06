@@ -20,15 +20,24 @@ bunx jsrepo add                           # GradientWaves (Phase 2)
 Scripts (all exist now):
 
 ```bash
-bun run dev         # WXT dev server with HMR
-bun run build       # chrome-mv3 build -> .output/chrome-mv3
-bun run typecheck   # tsc --noEmit
-bun run test        # vitest run (145 specs)
-bun run lint        # eslint .
-bun run format      # prettier --write .
+bun run dev:browser  # once: downloads Chrome for Testing into .cache/browsers
+bun run dev          # dev server + opens a browser with the extension + HMR
+bun run build        # chrome-mv3 production build -> .output/chrome-mv3
+bun run typecheck    # tsc --noEmit
+bun run test         # vitest run (145 specs)
+bun run lint         # eslint .
+bun run format       # prettier --write .
 ```
 
-Load `.output/chrome-mv3` via `chrome://extensions` → Developer mode → Load unpacked.
+**Why Chrome for Testing:** branded Chrome 137+ ignores `--load-extension`, and WXT refuses
+to auto-open a browser under WSL. `wxt.dev-runner.ts` therefore launches the bundled
+Chrome for Testing with `--enable-unsafe-extension-debugging` and loads the unpacked dev
+build through CDP `Extensions.loadUnpacked`; WXT's own dev websocket still drives HMR
+(content/UI modules hot-reload, background changes reload the extension).
+
+Without `.cache/browsers` present, WXT's default runner is used — fine on native
+macOS/Linux, useless under WSL. For a production check, load `.output/chrome-mv3`
+manually via `chrome://extensions` → Developer mode → Load unpacked.
 
 Phase 3 adds `bun run build:firefox` and `bun run zip:firefox`.
 
