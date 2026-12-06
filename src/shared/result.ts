@@ -28,6 +28,8 @@ export type ErrorCode =
   | 'translation-timeout'
   | 'translation-parse'
   | 'translation-network'
+  | 'tts-unavailable'
+  | 'tts-unsupported'
   | 'anki-down'
   | 'anki-cors'
   | 'anki-note-type-missing'

@@ -12,6 +12,7 @@ function makeActions() {
     remove: vi.fn(),
     close: vi.fn(),
     openExternal: vi.fn(),
+    speak: vi.fn(),
   } satisfies OverlayActions;
 }
 

@@ -1,4 +1,4 @@
-import type { ExportBlob } from '../../core/domain/ExportBlob';
+import type { ExportBlob, ImportMode, ImportSummary } from '../../core/domain/ExportBlob';
 import { EXPORT_FORMAT, EXPORT_VERSION } from '../../core/domain/ExportBlob';
 import type { ReviewLog } from '../../core/domain/ReviewGrade';
 import type { VocabCard } from '../../core/domain/VocabCard';
@@ -77,6 +77,18 @@ export class DexieVocabRepository implements VocabRepositoryPort {
     return logs.sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt));
   }
 
+  async listAllReviewLogs(languageProfileId: string): Promise<ReviewLog[]> {
+    const cardIds = new Set(
+      (await this.db.cards.where('languageProfileId').equals(languageProfileId).toArray()).map(
+        (card) => card.id,
+      ),
+    );
+    const logs = await this.db.reviewLogs.toArray();
+    return logs
+      .filter((log) => cardIds.has(log.cardId))
+      .sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt));
+  }
+
   async appendReviewLog(log: ReviewLog): Promise<void> {
     await this.db.reviewLogs.add(log);
   }
@@ -108,6 +120,81 @@ export class DexieVocabRepository implements VocabRepositoryPort {
       await this.db.profiles.bulkAdd(blob.profiles);
       await this.db.cards.bulkAdd(blob.cards);
       await this.db.reviewLogs.bulkAdd(blob.reviewLogs);
+    });
+  }
+
+  async mergeFromBlob(blob: ExportBlob, mode: ImportMode): Promise<ImportSummary> {
+    if (mode === 'overwrite') {
+      await this.replaceAllFromBlob(blob);
+      return {
+        cards: blob.cards.length,
+        profiles: blob.profiles.length,
+        skipped: 0,
+        updated: blob.cards.length,
+      };
+    }
+
+    return this.db.transaction('rw', this.db.profiles, this.db.cards, this.db.reviewLogs, async () => {
+      let skipped = 0;
+      let updated = 0;
+
+      const existingProfiles = new Map(
+        (await this.db.profiles.toArray()).map((profile) => [profile.id, profile]),
+      );
+      const profileWrites = blob.profiles.filter((profile) => {
+        const current = existingProfiles.get(profile.id);
+        if (!current) {
+          return true;
+        }
+        if (mode === 'skip') {
+          skipped += 1;
+          return false;
+        }
+        updated += 1;
+        return true;
+      });
+
+      const existingCards = new Map((await this.db.cards.toArray()).map((card) => [card.id, card]));
+      const cardWrites = blob.cards.filter((card) => {
+        const current = existingCards.get(card.id);
+        if (!current) {
+          return true;
+        }
+        if (mode === 'skip') {
+          skipped += 1;
+          return false;
+        }
+        if (current.updatedAt > card.updatedAt) {
+          skipped += 1;
+          return false;
+        }
+        updated += 1;
+        return true;
+      });
+
+      const existingLogIds = new Set((await this.db.reviewLogs.toArray()).map((log) => log.id));
+      const logWrites = blob.reviewLogs.filter((log) => !existingLogIds.has(log.id));
+
+      await this.db.profiles.bulkPut(profileWrites);
+      await this.db.cards.bulkPut(cardWrites);
+      await this.db.reviewLogs.bulkAdd(logWrites);
+
+      return {
+        cards: blob.cards.length,
+        profiles: blob.profiles.length,
+        skipped,
+        updated,
+      };
+    });
+  }
+
+  async eraseAll(): Promise<void> {
+    await this.db.transaction('rw', this.db.profiles, this.db.cards, this.db.reviewLogs, async () => {
+      await Promise.all([
+        this.db.profiles.clear(),
+        this.db.cards.clear(),
+        this.db.reviewLogs.clear(),
+      ]);
     });
   }
 }

@@ -10,8 +10,9 @@
  * reported as protocol extensions in the phase report.
  */
 
-import type { ExportBlob } from '../core/domain/ExportBlob';
+import type { ExportBlob, ImportMode, ImportSummary } from '../core/domain/ExportBlob';
 import type { CardState, Pos, VocabCard } from '../core/domain/VocabCard';
+import type { ReviewLog } from '../core/domain/ReviewGrade';
 import type { ReviewGrade, ReviewPreviews } from '../core/domain/ReviewGrade';
 import type { Sense } from '../core/domain/Sense';
 import type { ExtensionSettings, ByokProviderConfig } from '../core/domain/settings';
@@ -98,6 +99,28 @@ export interface SaveCardRequest {
   sourceTitle: string;
 }
 
+export interface UpdateCardRequest {
+  cardId: string;
+  translations?: string[];
+  pos?: Pos;
+  senseNote?: string | null;
+  sentence?: string;
+}
+
+export interface TtsSpeakResponse {
+  provider: 'builtin' | 'byok';
+  providerName: string;
+  /** Base64 mp3 for BYOK audio; absent when the page must use speechSynthesis. */
+  audioBase64?: string;
+  mimeType?: string;
+}
+
+export interface TtsStatusResponse {
+  providerName: string;
+  builtinAvailable: boolean;
+  byokConfigured: boolean;
+}
+
 export interface PutProfileRequest {
   id?: string;
   targetLang: string;
@@ -130,7 +153,17 @@ export interface RequestMap {
   SetActiveProfile: { request: { id: string }; response: LanguageProfile };
   CreateAnkiNoteModel: { request: Record<string, never>; response: { created: true } };
   ExportData: { request: Record<string, never>; response: ExportBlob };
-  ImportData: { request: { blob: ExportBlob }; response: { cards: number; profiles: number } };
+  ImportData: {
+    request: { blob: ExportBlob; mode?: ImportMode };
+    response: ImportSummary;
+  };
+  ListCards: { request: { profileId?: string }; response: VocabCard[] };
+  UpdateCard: { request: UpdateCardRequest; response: VocabCard };
+  DeleteCards: { request: { cardIds: string[] }; response: { deleted: number } };
+  ListReviewLogs: { request: Record<string, never>; response: ReviewLog[] };
+  EraseAllData: { request: Record<string, never>; response: { erased: true } };
+  Speak: { request: { text: string; lang: string }; response: TtsSpeakResponse };
+  TtsStatus: { request: Record<string, never>; response: TtsStatusResponse };
   TestByokTranslation: {
     request: { config: ByokProviderConfig };
     response: { ok: boolean; message: string };
@@ -183,6 +216,13 @@ const MESSAGE_TYPES: Record<MessageType, true> = {
   CreateAnkiNoteModel: true,
   ExportData: true,
   ImportData: true,
+  ListCards: true,
+  UpdateCard: true,
+  DeleteCards: true,
+  ListReviewLogs: true,
+  EraseAllData: true,
+  Speak: true,
+  TtsStatus: true,
   TestByokTranslation: true,
   ReportScanStatus: true,
   GetScanStatus: true,

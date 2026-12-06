@@ -148,14 +148,25 @@
               </p>
             {/if}
           </div>
-          <button
-            type="button"
-            class="glass-focus rounded-md px-1.5 py-0.5 text-[13px] text-[var(--glass-text-muted)] hover:text-[var(--glass-text)]"
-            aria-label="Close"
-            onclick={() => actions.close()}
-          >
-            ✕
-          </button>
+          <div class="flex items-center gap-1">
+            <button
+              type="button"
+              class="glass-focus rounded-md px-1.5 py-0.5 text-[13px] text-[var(--glass-text-muted)] hover:text-[var(--glass-text)]"
+              aria-label="Speak"
+              title="Speak"
+              onclick={() => actions.speak()}
+            >
+              <span aria-hidden="true">🔊</span>
+            </button>
+            <button
+              type="button"
+              class="glass-focus rounded-md px-1.5 py-0.5 text-[13px] text-[var(--glass-text-muted)] hover:text-[var(--glass-text)]"
+              aria-label="Close"
+              onclick={() => actions.close()}
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
         {#if model.error}

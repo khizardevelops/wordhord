@@ -13,6 +13,7 @@
   import type { AnkiStatusResponse } from '../../shared/protocol';
   import type { ExportBlob } from '../../core/domain/ExportBlob';
   import { send } from '../content/messaging';
+  import TtsSettings from './TtsSettings.svelte';
   import {
     apiKeyDisplayValue,
     applyPreset,
@@ -735,6 +736,8 @@
         <span class="text-[11px] text-[var(--glass-text-muted)]">{status.highlights ?? ''}</span>
       </div>
     </section>
+
+    <TtsSettings />
 
     <section class="glass-surface p-4">
       <h2 class="mb-3 text-[15px] font-semibold">Data</h2>

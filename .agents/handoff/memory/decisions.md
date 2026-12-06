@@ -42,7 +42,23 @@ Record settled decisions and the reasoning behind them.
   "translating…" and the external-link fallback is unreachable.
 - **Browser verification is a CDP harness, not Playwright** (`.cache/e2e.mjs`, gitignored).
   It needs no new dependency: Node's fetch + WebSocket speak CDP, and a local HTTP server
-  impersonates AnkiConnect.
+  impersonates AnkiConnect. The dashboard has its own harness
+  (`.cache/e2e-dashboard.mjs`).
+- **Phase 2 lands as one commit, not six.** Protocol, settings, background and the test
+  doubles carry changes for every milestone at once; splitting them without interactive
+  partial staging would produce commits that do not compile. Reported as a deviation.
+- **The dashboard never touches Dexie.** Views call messages (`ListCards`, `UpdateCard`,
+  `DeleteCards`, `ListReviewLogs`, `EraseAllData`) and the background keeps ownership of
+  writes, matching the driving-adapter rule.
+- **Dashboard logic is pure and unit-tested** (`review-session`, `collection-logic`,
+  `stats/aggregate`, `data/import-export`); Svelte components stay thin. Virtualisation is
+  hand-rolled fixed-row windowing (no dependency); charts are inline SVG.
+- **`SpeechSynthesisTts` is a marker provider.** Availability must be decided in the page
+  that owns `speechSynthesis`; the background only decides *which* provider answers and
+  returns `provider: 'builtin'` for the page to speak.
+- **Import/export redaction lives in the dashboard.** The file carries settings with every
+  `apiKey` blanked and `redacted: true`; importing restores non-secret settings and keeps
+  the local keys.
 
 ## Rejected Options
 

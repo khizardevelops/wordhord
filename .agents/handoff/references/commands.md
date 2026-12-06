@@ -39,6 +39,12 @@ Without `.cache/browsers` present, WXT's default runner is used — fine on nati
 macOS/Linux, useless under WSL. For a production check, load `.output/chrome-mv3`
 manually via `chrome://extensions` → Developer mode → Load unpacked.
 
+Surfaces (extension id from `chrome://extensions`):
+
+- `chrome-extension://<id>/popup.html` — popup (Dashboard and Settings links)
+- `chrome-extension://<id>/dashboard.html` — full-tab dashboard
+- `chrome-extension://<id>/options.html` — settings
+
 Phase 3 adds `bun run build:firefox` and `bun run zip:firefox`.
 
 ## Frontend

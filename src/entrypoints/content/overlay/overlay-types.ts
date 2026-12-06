@@ -28,6 +28,8 @@ export interface SaveSelection {
 
 export interface OverlayActions {
   translate(): void;
+  /** Speaks the current card's word or the selected text. */
+  speak(): void;
   save(selection: SaveSelection): void;
   review(grade: ReviewGrade): void;
   remove(): void;

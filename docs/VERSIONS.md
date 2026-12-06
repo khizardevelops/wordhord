@@ -43,5 +43,9 @@ telling the human.
 ## Toolchain
 
 - Package manager / script runner: **bun 1.3.5** (no npm, pnpm or yarn lockfiles).
+- Phase 2 design artifact: `GradientWaves.svelte` from the Svelte Bits registry
+  (`https://sveltebits.xyz/r/gradient-waves`, added with `bunx jsrepo add` on 2026-12-07
+  and moved to `src/ui/sveltebits/`). It adds no npm dependency; the canvas is plain
+  DOM/canvas code and is lazy-loaded by the dashboard.
 - Node runtime used for tooling: 22.22.3.
 - Browser target for this phase: Chrome MV3 (`chrome` WXT target only).

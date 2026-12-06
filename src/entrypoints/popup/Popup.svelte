@@ -64,6 +64,10 @@
     }
   }
 
+  function openDashboard(): void {
+    void chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
+  }
+
   function openOptions(): void {
     void chrome.runtime.openOptionsPage();
   }
@@ -93,13 +97,22 @@
         {/if}
       </p>
     </div>
-    <button
-      type="button"
-      class="glass-focus rounded-md px-2 py-1 text-[11px] text-[var(--glass-text-muted)] hover:text-[var(--glass-text)]"
-      onclick={openOptions}
-    >
-      Settings
-    </button>
+    <div class="flex items-center gap-1">
+      <button
+        type="button"
+        class="glass-focus rounded-md px-2 py-1 text-[11px] text-[var(--glass-text-muted)] hover:text-[var(--glass-text)]"
+        onclick={openDashboard}
+      >
+        Dashboard
+      </button>
+      <button
+        type="button"
+        class="glass-focus rounded-md px-2 py-1 text-[11px] text-[var(--glass-text-muted)] hover:text-[var(--glass-text)]"
+        onclick={openOptions}
+      >
+        Settings
+      </button>
+    </div>
   </header>
 
   {#if error}

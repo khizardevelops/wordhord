@@ -5,4 +5,6 @@ export interface SettingsPort {
   get(): Promise<ExtensionSettings>;
   /** Shallow-merge patch, returning the full settings afterwards. */
   set(patch: Partial<ExtensionSettings>): Promise<ExtensionSettings>;
+  /** Back to defaults (used by "erase all data"); also drops BYOK keys. */
+  reset(): Promise<ExtensionSettings>;
 }

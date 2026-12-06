@@ -23,6 +23,15 @@ export class ChromeStorageSettingsAdapter implements SettingsPort {
     }
   }
 
+  async reset(): Promise<ExtensionSettings> {
+    try {
+      await chrome.storage.local.set({ [SETTINGS_STORAGE_KEY]: DEFAULT_SETTINGS });
+    } catch (cause) {
+      throw new StorageUnavailableError(cause);
+    }
+    return DEFAULT_SETTINGS;
+  }
+
   async set(patch: Partial<ExtensionSettings>): Promise<ExtensionSettings> {
     const current = await this.get();
     const next = mergeSettings(current, patch);

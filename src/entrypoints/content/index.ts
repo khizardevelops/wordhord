@@ -24,6 +24,7 @@ import {
   type SaveSelection,
 } from './overlay/overlay-types';
 import { onBroadcast, send } from './messaging';
+import { speak } from '../../ui/speak';
 import type { ScanStatus } from '../../shared/protocol';
 
 const MUTATION_DEBOUNCE_MS = 500;
@@ -57,6 +58,7 @@ async function bootstrap(): Promise<void> {
 
   const overlay: ContentOverlay = createOverlay({
     translate: () => void translateSelection(),
+    speak: () => void speakCurrent(),
     save: (selection) => void saveCard(selection),
     review: (grade) => void reviewCard(grade),
     remove: () => void removeCard(),
@@ -122,6 +124,20 @@ async function bootstrap(): Promise<void> {
   ): void {
     const position = place(rect);
     setModel({ ...emptyOverlay(), ...position, mode, ...patch }, true);
+  }
+
+  async function speakCurrent(): Promise<void> {
+    const text = model.card?.card.lemma ?? model.card?.card.surfaceForms[0] ?? model.selectionText;
+    if (!text) {
+      return;
+    }
+    setModel({ notice: null, error: null });
+    try {
+      const provider = await speak(text, '', settings.ttsVoiceUri);
+      setModel({ notice: `Spoken by ${provider}` });
+    } catch (cause) {
+      setModel({ error: cause instanceof Error ? cause.message : 'Speech failed' });
+    }
   }
 
   function closeOverlay(): void {

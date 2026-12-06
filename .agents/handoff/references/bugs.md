@@ -56,6 +56,26 @@ Current bug entry:
 
 Keep a concise, verifiable history here. Add newly fixed bugs first.
 
+### BUG-004 — Built-in TTS was never considered available
+- Fixed: 2026-12-07
+- Cause: availability was probed inside the service worker, which never has
+  `speechSynthesis`, so the built-in provider always reported "unavailable" and every
+  speech request failed even in a page with voices.
+- Resolution: `SpeechSynthesisTts` is now a marker provider (`isAvailable` true,
+  `synthesize` null); the requesting page validates the engine and the voice and reports
+  "No <lang> voice is installed" when none matches.
+- Verification: dashboard/options harness exercises the speak button; the page shows the
+  graceful voice error in headless Chrome, and unit tests cover voice selection.
+- Reference: `src/adapters/tts/speech-synthesis-tts.ts`, `src/ui/speak.ts`
+
+### BUG-005 — `ImportData` response was wrapped twice
+- Fixed: 2026-12-07
+- Cause: the route returned a `Result` from `LibraryService` inside `run()`, which wrapped
+  it again, so `imported.value.cards` was undefined for callers.
+- Resolution: unwrap the service result in the route before returning the summary.
+- Verification: the Phase 1 browser harness reimports an export and asserts idempotence.
+- Reference: `src/entrypoints/background.ts`
+
 ### BUG-003 — Built-in translator could hang forever
 - Fixed: 2026-12-07
 - Cause: `Translator.create()` / `instance.translate()` had no deadline. When the

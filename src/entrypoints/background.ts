@@ -3,6 +3,8 @@ import { AhoCorasick } from '../core/matching/aho-corasick';
 import { ScanPageService } from '../core/application/scan-page-service';
 import { SaveCardService, TranslateService } from '../core/application/translate-and-save-service';
 import { ReviewCardService } from '../core/application/review-card-service';
+import { LibraryService } from '../core/application/library-service';
+import { TtsService } from '../core/application/tts-service';
 import { AnkiSyncService } from '../core/application/anki-sync-service';
 import { createLanguageProfile } from '../core/domain/LanguageProfile';
 import { matcherPatternsForCard } from '../core/domain/identity';
@@ -18,6 +20,8 @@ import { AnkiConnectAdapter } from '../adapters/anki/anki-connect-adapter';
 import { ByokOpenAiTranslator } from '../adapters/translation/byok-openai-translator';
 import { ChromeBuiltinTranslator } from '../adapters/translation/chrome-builtin-translator';
 import { TranslatorPipeline } from '../adapters/translation/translator-pipeline';
+import { SpeechSynthesisTts } from '../adapters/tts/speech-synthesis-tts';
+import { ByokOpenAiTts } from '../adapters/tts/byok-openai-tts';
 import type { MatcherEnginePort } from '../core/ports/MatcherEnginePort';
 import type { TranslatorPort } from '../core/ports/TranslatorPort';
 import type { ExportBlob } from '../core/domain/ExportBlob';
@@ -59,6 +63,7 @@ export default defineBackground(() => {
 
   const scanService = new ScanPageService({ matcher: matcherView, cards, profiles });
   const reviewService = new ReviewCardService({ cards, profiles });
+  const libraryService = new LibraryService(cards, profiles);
   const saveService = new SaveCardService({ cards, profiles, anki: ankiSync });
 
   const scanStatuses = new Map<number, ScanStatusResponse>();
@@ -73,6 +78,27 @@ export default defineBackground(() => {
       byok: byokConfig ? new ByokOpenAiTranslator(byokConfig) : null,
       builtin: settings.builtinTranslatorEnabled ? new ChromeBuiltinTranslator() : null,
     });
+  }
+
+  // The audio cache must survive across messages, so rebuild the service only when the
+  // TTS configuration actually changes.
+  let ttsService: TtsService | null = null;
+  let ttsSignature = '';
+
+  async function currentTts(): Promise<TtsService> {
+    const settings = await settingsPort.get();
+    const signature = JSON.stringify({
+      tts: settings.byok.tts,
+      builtin: settings.builtinTtsEnabled,
+    });
+    if (!ttsService || signature !== ttsSignature) {
+      ttsService = new TtsService({
+        byok: settings.byok.tts ? new ByokOpenAiTts(settings.byok.tts) : null,
+        builtin: settings.builtinTtsEnabled ? new SpeechSynthesisTts() : null,
+      });
+      ttsSignature = signature;
+    }
+    return ttsService;
   }
 
   async function collectPatterns(): Promise<string[]> {
@@ -309,15 +335,62 @@ export default defineBackground(() => {
           if (!blob) {
             throw new Error('That file is not a Wordhord export');
           }
-          await cards.replaceAllFromBlob(blob);
-          const settings = await settingsPort.get();
-          const activeProfileId = blob.profiles.find((profile) => profile.active)?.id ?? null;
-          if (activeProfileId !== settings.activeProfileId) {
-            await settingsPort.set({ activeProfileId });
+          const summaryResult = await libraryService.importBlob(blob, message.mode ?? 'overwrite');
+          if (!summaryResult.ok) {
+            return summaryResult;
+          }
+          const summary = summaryResult.value;
+          // Card-only imports (CSV) carry no profiles; never clear the active profile then.
+          if (blob.profiles.length > 0) {
+            const settings = await settingsPort.get();
+            const activeProfileId = blob.profiles.find((profile) => profile.active)?.id ?? null;
+            if (activeProfileId !== settings.activeProfileId) {
+              await settingsPort.set({ activeProfileId });
+            }
           }
           await refreshAfterMutation();
-          return { cards: blob.cards.length, profiles: blob.profiles.length };
+          return summary;
         });
+
+      case 'ListCards':
+        return libraryService.listCards(message.profileId);
+
+      case 'UpdateCard': {
+        const result = await libraryService.updateCard(message.cardId, message);
+        if (result.ok) {
+          await refreshAfterMutation();
+        }
+        return result;
+      }
+
+      case 'DeleteCards': {
+        const result = await libraryService.deleteCards(message.cardIds);
+        if (result.ok) {
+          await refreshAfterMutation();
+        }
+        return result;
+      }
+
+      case 'ListReviewLogs':
+        return libraryService.listReviewLogs();
+
+      case 'EraseAllData':
+        return run(async () => {
+          await libraryService.eraseAll();
+          await settingsPort.reset();
+          await refreshAfterMutation();
+          return { erased: true as const };
+        });
+
+      case 'Speak':
+        return run(async () => {
+          const profile = await profiles.getActiveProfile();
+          const lang = message.lang || profile?.targetLang || 'en';
+          return (await currentTts()).speak(message.text, lang);
+        });
+
+      case 'TtsStatus':
+        return run(async () => (await currentTts()).status());
 
       case 'TestByokTranslation':
         return run(async () => {

@@ -6,48 +6,51 @@ Write a clear handoff for the next agent.
 
 ## Summary
 
-Two sessions in one: finished Phase 1 and verified it end-to-end in a real browser.
+Phase 1 was verified in a real browser, three defects were fixed, and Phase 2 (dashboard)
+was implemented on branch `phase-2-dashboard`.
 
-1. Dev workflow: `bun run dev` now auto-launches Chrome for Testing with the extension
-   installed and hot-reloads. `wxt.dev-runner.ts` spawns the bundled binary with
-   `--enable-unsafe-extension-debugging` and loads the unpacked build through CDP
-   `Extensions.loadUnpacked` (branded Chrome 137+ ignores `--load-extension`, and WXT
-   refuses to auto-open a browser under WSL).
-2. Acceptance: wrote an out-of-tree CDP harness that loads the production build, fakes
-   AnkiConnect on `127.0.0.1:8765`, and drives the real UI. 34/34 checks pass. It found
-   three real defects, all fixed and re-verified.
+- Browser acceptance for Phase 1: 35/35 CDP checks (loads the production build, fakes
+  AnkiConnect, drives the real popover/options/popup).
+- Defects found and fixed before Phase 2: `composedPath()` `Window` crash, missing repaint
+  after a matcher rebuild, unbounded built-in translator.
+- Phase 2: dashboard shell + glass design system, keyboard FSRS review, virtualised
+  collection with inline edit, TTS (built-in + BYOK OpenAI-compatible), statistics, and
+  JSON/CSV import-export with key redaction. 207 specs; 25/25 dashboard browser checks.
 
 ## Changed
 
-- `wxt.dev-runner.ts` (new), `wxt.config.ts` (`config:resolved` runner hook), `package.json`
-  (`dev:browser`), `.gitignore` (`.cache/`), `eslint.config.js` (ignore `.cache/`),
-  `tsconfig.json` (include the runner).
-- `src/entrypoints/content/overlay.ts`: `contains()` guards `instanceof Node` — a
-  document-level `composedPath()` yields `Window`, which crashed every click handler.
-- `src/entrypoints/background.ts`: the debounced matcher rebuild now broadcasts
-  `SettingsChanged` when it finishes, so pages scanned against the still-empty automaton
-  repaint.
-- `src/adapters/translation/chrome-builtin-translator.ts`: 10 s bound on
-  `Translator.create()`/`translate()`; it otherwise hangs forever when the on-device model
-  cannot be installed, leaving the popover on "translating…" with no fallback link.
-  New `chrome-builtin-translator.spec.ts`.
-- Handoff memory: state, tasks, decisions, bugs.
+- `src/entrypoints/dashboard/**` (new): `App.svelte`, `review/`, `collection/`, `stats/`,
+  `data/`, plus pure logic modules and specs.
+- `src/ui/components/**` (new design system), `src/ui/sveltebits/GradientWaves.svelte`
+  (Svelte Bits registry artifact, moved out of jsrepo's `$lib/`), `src/ui/speak.ts`.
+- `src/adapters/tts/**` (new: speechSynthesis + BYOK `/audio/speech`), `core/ports/TtsPort`,
+  `core/application/tts-service.ts`, `core/application/library-service.ts`.
+- Protocol gains `ListCards`, `UpdateCard`, `DeleteCards`, `ListReviewLogs`, `EraseAllData`,
+  `Speak`, `TtsStatus`; `ImportData` gains `mode` and an `ImportSummary` response.
+- Settings gain `builtinTtsEnabled` and `ttsVoiceUri`; `SettingsPort.reset()` for the
+  danger zone.
+- Content popover gains a speak button; popup gains a Dashboard link; options gain a Speech
+  section. `docs/VERSIONS.md` records the GradientWaves artifact.
 
 ## Verified
 
-- `bun run test` 15 files / 151 specs, `bun run typecheck`, `bun run lint`,
-  `bun run build` (336.72 kB) all pass.
-- Browser E2E (headless Chrome for Testing 158, production build): extension loads,
-  profile create/activate, Anki status + note model, save→Anki note fields, dedupe,
-  highlight painting without DOM mutation, popover open/Esc, selection pill, translate
-  fallback after the built-in translator times out, inline review (Good → Learning,
-  Easy → 4 d), site toggle clears/repaints, export/import idempotence, delete, Anki
-  outage detection, retry push on next ping, popup render, no uncaught exceptions.
-- Not verified: visual layout/positioning at scroll edges, focus return, real AnkiConnect,
-  a real BYOK provider (needs a key), and the options-page forms driven by clicks rather
-  than messages.
+- `bun run test` 22 files / 207 specs, `bun run typecheck`, `bun run lint`,
+  `bun run build` (514.74 kB) all pass.
+- Dashboard browser run: shell + lazy canvas (31 ms to interactive), collection search
+  debounce, row preview, inline edit, keyboard review (Space/1-3/s/Esc), session summary,
+  heatmap (182 cells), retention tile, data view, options speech section, zero uncaught
+  exceptions.
+- Phase 1 harness still 35/35 after the protocol/settings changes.
+
+## Tried But Did Not Finish
+
+- `bunx jsrepo add https://sveltebits.xyz/r/gradient-waves.json` reports "not found in
+  registry"; the extension-less URL works and writes to a root `$lib/`, so the file was
+  moved to `src/ui/sveltebits/`. No npm dependency was added.
+- Visual judgement (popover placement, wave animation at 60 fps), a real Anki install, a
+  real BYOK TTS/translation key, and speech with installed voices remain human checks.
 
 ## Next Steps
 
-1. Phase 2 (dashboard) on a branch cut from `phase-1-mvp`.
-2. Re-run the E2E harness (kept in `.cache/e2e.mjs`, gitignored) after Phase 2 changes.
+1. Phase 3 (Firefox + two-way Anki sync + `.apkg`) is out of scope until Phase 2 is accepted.
+2. Re-run `.cache/e2e.mjs` and `.cache/e2e-dashboard.mjs` after any UI/protocol change.

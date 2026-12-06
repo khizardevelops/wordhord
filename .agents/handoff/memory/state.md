@@ -6,12 +6,13 @@ Describe how the project works right now. Keep this present-tense and accurate. 
 
 ## Current State
 
-Phase 1 (Chrome MV3 MVP) is implemented and verified on branch `phase-1-mvp`, committed
-per milestone. It builds, typechecks, lints and passes 151 Vitest tests, and it passes a
-34-check end-to-end harness that loads the production build in Chrome for Testing, drives
-the real popover/options/popup UI and fakes AnkiConnect. Dev mode is one command
-(`bun run dev`) and hot-reloads. Visual judgement (popover placement at scroll edges),
-focus return, a real AnkiConnect and a real BYOK provider remain unverified.
+Phase 1 (Chrome MV3 MVP) is implemented and verified on `phase-1-mvp`; Phase 2 (dashboard,
+TTS, stats, data tools) is implemented on `phase-2-dashboard`. The tree builds, typechecks,
+lints and passes 207 Vitest tests, a 35-check Phase 1 browser harness (production build in
+Chrome for Testing, fake AnkiConnect) and a 25-check dashboard harness. Dev mode is one
+command (`bun run dev`) and hot-reloads. Visual judgement (popover placement, wave
+animation), a real AnkiConnect, real BYOK keys and speech with installed voices remain
+unverified.
 
 ## Implemented
 
@@ -33,16 +34,29 @@ focus return, a real AnkiConnect and a real BYOK provider remain unverified.
 - **Entrypoints**: `background.ts` is the single composition root (owning the matcher with
   a debounced atomic rebuild and the message router), `content/` (TreeWalker scan, CSS
   Custom Highlight painting, caret hit-testing, Shadow DOM Svelte popover with inline
-  review), `popup/`, `options/` (profiles, BYOK, Anki, highlights, JSON export/import).
+  review and speech), `popup/`, `options/` (profiles, translation/speech BYOK, Anki,
+  highlights, JSON export/import), and `dashboard/`.
+- **Dashboard** (`src/entrypoints/dashboard`): full-tab Svelte app with Review /
+  Collection / Statistics / Data tabs; pure, unit-tested logic in `review-session.ts`,
+  `collection-logic.ts`, `stats/aggregate.ts`, `data/import-export.ts`; the UI only talks
+  to the background over messages (no Dexie access). Collection rows are virtualised by
+  fixed-height windowing; charts are hand-rolled SVG.
+- **Design system** (`src/ui/components`): GlassCard, HairlineButton, StatusPill, StatTile,
+  EmptyState, GlassInput, GlassSelect, ConfirmDialog, GlassPopover. `src/ui/speak.ts`
+  plays BYOK base64 audio or speaks with the browser voice.
+- **TTS**: `TtsService` (BYOK → built-in, session LRU, max 24) behind `TtsPort`;
+  `SpeechSynthesisTts` is a marker provider (the page owns the engine) and
+  `ByokOpenAiTts` posts to `/audio/speech` (404 → `tts-unsupported`).
 - **Manifest**: permissions `storage`, `activeTab`; `host_permissions`
   `http://127.0.0.1:8765/*`; `optional_host_permissions` `https://*/*`; content script
   `all_frames: true`, `run_at: document_idle`. No `offscreen`, `alarms` or `wasm-unsafe-eval`.
 
 ## Missing Or Partial
 
-- Layout/positioning and focus behaviour are only asserted through the DOM, never judged
-  visually; a real Anki install and a real BYOK key have not been exercised.
-- Phase 2+ work (dashboard, two-way sync, `.apkg`, offline translation) is out of scope.
+- Layout/positioning, focus behaviour and the wave animation are only asserted through the
+  DOM, never judged visually; a real Anki install, real BYOK keys and real TTS voices have
+  not been exercised.
+- Phase 3+ work (Firefox, two-way sync, `.apkg`, offline translation) is out of scope.
 - `docs/BROWSER_DIFFERENCES.md` and `docs/LICENSES.md` do not exist yet (Phases 3 and 4).
 
 ## Invariants

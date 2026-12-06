@@ -30,6 +30,10 @@ export interface ExtensionSettings {
     tts: ByokProviderConfig | null;
   };
   builtinTranslatorEnabled: boolean;
+  /** Built-in speechSynthesis is the fallback TTS provider. */
+  builtinTtsEnabled: boolean;
+  /** Chosen `voiceURI`; null lets the browser pick the best matching voice. */
+  ttsVoiceUri: string | null;
 }
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
@@ -45,6 +49,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
     tts: null,
   },
   builtinTranslatorEnabled: true,
+  builtinTtsEnabled: true,
+  ttsVoiceUri: null,
 };
 
 export interface ByokProviderPreset {

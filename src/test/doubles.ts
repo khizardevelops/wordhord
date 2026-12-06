@@ -2,7 +2,7 @@ import type { AnkiGatewayPort } from '../core/ports/AnkiGatewayPort';
 import type { ProfileRepositoryPort } from '../core/ports/ProfileRepositoryPort';
 import type { VocabRepositoryPort } from '../core/ports/VocabRepositoryPort';
 import type { AnkiNoteInfo, AnkiConnectionStatus, NewAnkiNote } from '../core/domain/AnkiNote';
-import type { ExportBlob } from '../core/domain/ExportBlob';
+import type { ExportBlob, ImportMode, ImportSummary } from '../core/domain/ExportBlob';
 import { EXPORT_FORMAT, EXPORT_VERSION } from '../core/domain/ExportBlob';
 import type { LanguageProfile } from '../core/domain/LanguageProfile';
 import type { ReviewLog } from '../core/domain/ReviewGrade';
@@ -68,6 +68,15 @@ export class InMemoryVocabRepository implements VocabRepositoryPort {
     return this.logs.filter((log) => log.cardId === cardId);
   }
 
+  async listAllReviewLogs(languageProfileId: string): Promise<ReviewLog[]> {
+    const ids = new Set(
+      [...this.cards.values()]
+        .filter((card) => card.languageProfileId === languageProfileId)
+        .map((card) => card.id),
+    );
+    return this.logs.filter((log) => ids.has(log.cardId));
+  }
+
   async appendReviewLog(log: ReviewLog): Promise<void> {
     this.logs.push(log);
   }
@@ -88,6 +97,34 @@ export class InMemoryVocabRepository implements VocabRepositoryPort {
     for (const card of blob.cards) {
       this.cards.set(card.id, card);
     }
+  }
+
+  async mergeFromBlob(blob: ExportBlob, mode: ImportMode): Promise<ImportSummary> {
+    let updated = 0;
+    let skipped = 0;
+    for (const card of blob.cards) {
+      const current = this.cards.get(card.id);
+      if (current && mode === 'skip') {
+        skipped += 1;
+        continue;
+      }
+      if (current) {
+        updated += 1;
+      }
+      this.cards.set(card.id, card);
+    }
+    const knownLogs = new Set(this.logs.map((log) => log.id));
+    for (const log of blob.reviewLogs) {
+      if (!knownLogs.has(log.id)) {
+        this.logs.push(log);
+      }
+    }
+    return { cards: blob.cards.length, profiles: blob.profiles.length, skipped, updated };
+  }
+
+  async eraseAll(): Promise<void> {
+    this.cards.clear();
+    this.logs.length = 0;
   }
 }
 
