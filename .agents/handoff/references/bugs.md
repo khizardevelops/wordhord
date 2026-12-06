@@ -56,6 +56,40 @@ Current bug entry:
 
 Keep a concise, verifiable history here. Add newly fixed bugs first.
 
+### BUG-003 — Built-in translator could hang forever
+- Fixed: 2026-12-07
+- Cause: `Translator.create()` / `instance.translate()` had no deadline. When the
+  on-device model is not installed and cannot be downloaded, the promise never settles, so
+  the popover stayed on "translating…" with no error and no external-link fallback, and the
+  background request leaked.
+- Resolution: `ChromeBuiltinTranslator` bounds creation and translation at 10 s and throws
+  `TranslatorError('translation-timeout', …)`; a translator that arrives after the timeout
+  is destroyed.
+- Verification: `chrome-builtin-translator.spec.ts` (hang on create, hang on translate,
+  late-create cleanup) plus the E2E check that the popover shows the message and
+  "Open in Google Translate" after the timeout.
+- Reference: `src/adapters/translation/chrome-builtin-translator.ts`
+
+### BUG-002 — Pages scanned before a matcher rebuild never repainted
+- Fixed: 2026-12-07
+- Cause: saving a card debounced the automaton rebuild, but settings were broadcast (and
+  the page rescanned) before the rebuild completed, so the scan matched nothing and no
+  later event triggered a repaint.
+- Resolution: the debounced rebuild broadcasts `SettingsChanged` once the new automaton is
+  live; content scripts rescan and paint.
+- Verification: E2E saves a card while a page is open and asserts a highlight appears.
+- Reference: `src/entrypoints/background.ts`
+
+### BUG-001 — Clicking anywhere on a page threw when the popover was open
+- Fixed: 2026-12-07
+- Cause: `isOverlayEvent()` mapped every `composedPath()` entry through
+  `overlay.contains(node)`, but document-level paths include `Window`, and
+  `Node.contains(Window)` throws `TypeError`.
+- Resolution: `overlay.contains` only accepts `Node` instances.
+- Verification: E2E has zero uncaught exceptions in the page while opening, clicking and
+  closing the popover; highlight hit-testing works.
+- Reference: `src/entrypoints/content/overlay.ts`
+
 <!--
 Fixed bug entry:
 

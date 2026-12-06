@@ -6,23 +6,22 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Now
 
-1. Human loads `.output/chrome-mv3` unpacked in Chrome stable and runs the Phase 1
-   acceptance script (`docs/prompts/inception/01-mvp-prompt.md` § 12). Report failures as
-   bugs; do not start Phase 2 until Phase 1 is accepted.
-2. While running it, verify the things unit tests cannot: popover positioning at scroll
-   edges, the translate pill timing, focus return after Esc, and Anki round-trip with a
-   real AnkiConnect.
-3. Record acceptance results in `memory/last-session.md` and, if anything fails, in
-   `references/bugs.md`.
+1. Phase 2 (dashboard) on `phase-2-dashboard`, cut from `phase-1-mvp`; follow
+   `docs/prompts/inception/02-dashboard-prompt.md` and record deviations.
+2. Re-run the CDP acceptance harness after the dashboard lands (it lives in
+   `.cache/e2e.mjs` and is gitignored; it loads `.output/chrome-mv3`).
 
 ## Next
 
-- Phase 2 (dashboard) only after Phase 1 acceptance.
+- Human review of the items automation cannot judge: popover placement at scroll edges,
+  focus return after Esc, and a real AnkiConnect + BYOK provider round-trip.
 - Consider extracting the duplicated `send()` client from `content/messaging.ts` into
-  `src/shared/` so the popup/options do not import a content-script module.
+  `src/shared/` so popup/options stop importing a content-script module.
 
 ## Done
 
-- Phase 1 milestones 1–8: scaffold, core+matcher, Dexie, protocol/background,
-  translators, content script, AnkiConnect, popup + options (commits on `phase-1-mvp`).
-- 145 specs passing; `bun run typecheck`, `bun run lint`, `bun run build` green.
+- Phase 1 milestones 1–8 plus the dev HMR runner (`phase-1-mvp`).
+- Automated browser acceptance: 34/34 checks; three defects found and fixed
+  (click crash on `Window` in `composedPath`, stale automaton repaint, unbounded built-in
+  translator).
+- 151 specs passing; `bun run typecheck`, `bun run lint`, `bun run build` green.

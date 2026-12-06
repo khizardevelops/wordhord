@@ -32,6 +32,17 @@ Record settled decisions and the reasoning behind them.
   the page. The overlay *is* component-tested in jsdom.
 - **Settings open in a full tab**: WXT hardcodes `open_in_tab: false`, so
   `build:manifestGenerated` patches it.
+- **Dev browser is Chrome for Testing driven over CDP** (`wxt.dev-runner.ts`). Branded
+  Chrome 137+ ignores `--load-extension`, and WXT refuses to auto-open under WSL. The
+  runner spawns the bundled binary with `--enable-unsafe-extension-debugging` and calls
+  `Extensions.loadUnpacked`; WXT's dev websocket still owns HMR. Falls back to WXT's
+  runner when `.cache/browsers` is absent.
+- **The built-in translator is bounded at 10 s.** `Translator.create()` can hang forever
+  while a model cannot be installed; without a deadline the popover never leaves
+  "translating…" and the external-link fallback is unreachable.
+- **Browser verification is a CDP harness, not Playwright** (`.cache/e2e.mjs`, gitignored).
+  It needs no new dependency: Node's fetch + WebSocket speak CDP, and a local HTTP server
+  impersonates AnkiConnect.
 
 ## Rejected Options
 

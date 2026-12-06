@@ -1,8 +1,34 @@
 import type { Sense } from '../../core/domain/Sense';
 import { TranslatorError, type TranslatorPort } from '../../core/ports/TranslatorPort';
 
+/**
+ * Chrome can leave `Translator.create()` pending forever while it waits for an
+ * on-device model that is not installed (or cannot be downloaded). Without a bound the
+ * popover would sit on "translating…" with no result and no fallback link.
+ */
+const BUILTIN_TIMEOUT_MS = 10_000;
+
 function translatorApi(): ChromeTranslatorStatic | undefined {
   return (globalThis as { Translator?: ChromeTranslatorStatic }).Translator;
+}
+
+function withTimeout<T>(work: Promise<T>, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new TranslatorError('translation-timeout', message)),
+      BUILTIN_TIMEOUT_MS,
+    );
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (cause: unknown) => {
+        clearTimeout(timer);
+        reject(cause);
+      },
+    );
+  });
 }
 
 /**
@@ -44,15 +70,43 @@ export class ChromeBuiltinTranslator implements TranslatorPort {
     }
 
     let instance: ChromeTranslatorInstance | null = null;
+    let finished = false;
+    // A create() that loses the race still resolves eventually; destroy it then.
+    const creation = api.create(options);
+    creation.then(
+      (created) => {
+        if (finished) {
+          created.destroy();
+        }
+      },
+      () => {
+        // Failure is reported by the awaited promise below.
+      },
+    );
+
     try {
-      instance = await api.create(options);
-      const result = await instance.translate(text);
+      instance = await withTimeout(
+        creation,
+        'The built-in translator did not start in time. Install the language pack or add a provider in Settings.',
+      );
+      const result = await withTimeout(
+        instance.translate(text),
+        'The built-in translator did not answer in time. Try again or add a provider in Settings.',
+      );
       const gloss = result.trim();
       return gloss.length > 0 ? [{ pos: 'other', glosses: [gloss] }] : [];
-    } catch {
+    } catch (cause) {
+      if (cause instanceof TranslatorError) {
+        throw cause;
+      }
       throw new TranslatorError('translator-unavailable', 'The built-in translator failed');
     } finally {
-      instance?.destroy();
+      finished = true;
+      try {
+        instance?.destroy();
+      } catch {
+        // Already destroyed or never created.
+      }
     }
   }
 }

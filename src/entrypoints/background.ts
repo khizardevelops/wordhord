@@ -103,7 +103,9 @@ export default defineBackground(() => {
     }
     rebuildTimer = setTimeout(() => {
       rebuildTimer = null;
-      void rebuildNow();
+      // A page scanned while the automaton was still empty has no matches yet; tell the
+      // content scripts to repaint once the new one is live.
+      void rebuildNow().then(() => broadcastSettings());
     }, REBUILD_DEBOUNCE_MS);
   }
 

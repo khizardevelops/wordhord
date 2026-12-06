@@ -6,9 +6,12 @@ Describe how the project works right now. Keep this present-tense and accurate. 
 
 ## Current State
 
-Phase 1 (Chrome MV3 MVP) is implemented on branch `phase-1-mvp`, committed per milestone.
-It builds, typechecks, lints and passes 145 Vitest tests. It has **not** yet been loaded
-unpacked in a browser by a human, so the manual acceptance script is still outstanding.
+Phase 1 (Chrome MV3 MVP) is implemented and verified on branch `phase-1-mvp`, committed
+per milestone. It builds, typechecks, lints and passes 151 Vitest tests, and it passes a
+34-check end-to-end harness that loads the production build in Chrome for Testing, drives
+the real popover/options/popup UI and fakes AnkiConnect. Dev mode is one command
+(`bun run dev`) and hot-reloads. Visual judgement (popover placement at scroll edges),
+focus return, a real AnkiConnect and a real BYOK provider remain unverified.
 
 ## Implemented
 
@@ -37,8 +40,8 @@ unpacked in a browser by a human, so the manual acceptance script is still outst
 
 ## Missing Or Partial
 
-- Manual acceptance script (Phase 1 § 12) not run: no human-loaded unpacked extension yet.
-  Automated loading is blocked — branded Chrome 158 rejects `--load-extension`.
+- Layout/positioning and focus behaviour are only asserted through the DOM, never judged
+  visually; a real Anki install and a real BYOK key have not been exercised.
 - Phase 2+ work (dashboard, two-way sync, `.apkg`, offline translation) is out of scope.
 - `docs/BROWSER_DIFFERENCES.md` and `docs/LICENSES.md` do not exist yet (Phases 3 and 4).
 

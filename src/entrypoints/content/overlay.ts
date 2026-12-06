@@ -42,7 +42,8 @@ export function createOverlay(actions: OverlayActions): ContentOverlay {
   return {
     apply: (model) => component.apply(model),
     focus: () => component.focusPopover(),
-    contains: (node) => node !== null && (node === host || host.contains(node)),
+    // `composedPath()` also yields Window/ShadowRoot, which are not Nodes.
+    contains: (node) => node instanceof Node && (node === host || host.contains(node)),
     destroy: () => {
       unmount(component as never);
       host.remove();

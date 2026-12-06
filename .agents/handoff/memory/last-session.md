@@ -6,37 +6,48 @@ Write a clear handoff for the next agent.
 
 ## Summary
 
-Built all of Phase 1 (Chrome MV3 MVP) on branch `phase-1-mvp`, one commit per milestone.
-Session started by reading `docs/prompts/inception/README.md`, then switched the prompt pack
-from pnpm to bun at the user's request, then implemented `00-context.md` + `01-mvp-prompt.md`.
+Two sessions in one: finished Phase 1 and verified it end-to-end in a real browser.
 
-Result: 145 Vitest specs passing across 14 files; `bun run typecheck`, `bun run lint` and
-`bun run build` (chrome-mv3) all pass. Build output: `.output/chrome-mv3` (~336 kB total,
-88 kB content script including the inlined Tailwind theme).
+1. Dev workflow: `bun run dev` now auto-launches Chrome for Testing with the extension
+   installed and hot-reloads. `wxt.dev-runner.ts` spawns the bundled binary with
+   `--enable-unsafe-extension-debugging` and loads the unpacked build through CDP
+   `Extensions.loadUnpacked` (branded Chrome 137+ ignores `--load-extension`, and WXT
+   refuses to auto-open a browser under WSL).
+2. Acceptance: wrote an out-of-tree CDP harness that loads the production build, fakes
+   AnkiConnect on `127.0.0.1:8765`, and drives the real UI. 34/34 checks pass. It found
+   three real defects, all fixed and re-verified.
 
 ## Changed
 
-- `docs/prompts/inception/*`: pnpm/npx → bun/bunx commands.
-- New `src/` tree: core domain/ports/application/matching, adapters (persistence, settings,
-  translation, anki), entrypoints (background, content + Shadow DOM overlay, popup, options),
-  shared protocol/result/ids, `src/ui/theme.css`.
-- Tooling: `wxt.config.ts`, `tsconfig.json`, `vitest.config.ts` (Svelte browser build + CSS
-  processing for component tests), `eslint.config.js`, `.prettierrc`, `docs/VERSIONS.md`.
-- Handoff memory rewritten to describe the built system.
+- `wxt.dev-runner.ts` (new), `wxt.config.ts` (`config:resolved` runner hook), `package.json`
+  (`dev:browser`), `.gitignore` (`.cache/`), `eslint.config.js` (ignore `.cache/`),
+  `tsconfig.json` (include the runner).
+- `src/entrypoints/content/overlay.ts`: `contains()` guards `instanceof Node` — a
+  document-level `composedPath()` yields `Window`, which crashed every click handler.
+- `src/entrypoints/background.ts`: the debounced matcher rebuild now broadcasts
+  `SettingsChanged` when it finishes, so pages scanned against the still-empty automaton
+  repaint.
+- `src/adapters/translation/chrome-builtin-translator.ts`: 10 s bound on
+  `Translator.create()`/`translate()`; it otherwise hangs forever when the on-device model
+  cannot be installed, leaving the popover on "translating…" with no fallback link.
+  New `chrome-builtin-translator.spec.ts`.
+- Handoff memory: state, tasks, decisions, bugs.
 
-## Tried But Did Not Finish
+## Verified
 
-- **Automated browser smoke test**: blocked. `google-chrome-stable` 158 warns
-  ``--disable-extensions-except is not allowed in Google Chrome`` and ignores
-  `--load-extension`, so an unpacked extension cannot be loaded in headless branded Chrome.
-  Needs Chrome for Testing or Chromium (both a ~150 MB download) or a human running Chrome.
-  In exchange, the overlay is component-tested in jsdom (`overlay.spec.ts`).
-- Manual acceptance script (§ 12) is therefore **not run**; every manual item is unverified.
+- `bun run test` 15 files / 151 specs, `bun run typecheck`, `bun run lint`,
+  `bun run build` (336.72 kB) all pass.
+- Browser E2E (headless Chrome for Testing 158, production build): extension loads,
+  profile create/activate, Anki status + note model, save→Anki note fields, dedupe,
+  highlight painting without DOM mutation, popover open/Esc, selection pill, translate
+  fallback after the built-in translator times out, inline review (Good → Learning,
+  Easy → 4 d), site toggle clears/repaints, export/import idempotence, delete, Anki
+  outage detection, retry push on next ping, popup render, no uncaught exceptions.
+- Not verified: visual layout/positioning at scroll edges, focus return, real AnkiConnect,
+  a real BYOK provider (needs a key), and the options-page forms driven by clicks rather
+  than messages.
 
 ## Next Steps
 
-1. Load `.output/chrome-mv3` unpacked in Chrome and run the acceptance script; file any
-   failure in `references/bugs.md` with a concrete next action.
-2. Check the popover at scroll/resize edges and the focus-return path — jsdom cannot
-   verify layout or real focus behaviour.
-3. Only after acceptance: cut `phase-2-dashboard` from the accepted tip and start Phase 2.
+1. Phase 2 (dashboard) on a branch cut from `phase-1-mvp`.
+2. Re-run the E2E harness (kept in `.cache/e2e.mjs`, gitignored) after Phase 2 changes.
