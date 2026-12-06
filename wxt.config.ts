@@ -20,4 +20,13 @@ export default defineConfig({
   vite: () => ({
     plugins: [tailwindcss()],
   }),
+  hooks: {
+    // WXT always emits `open_in_tab: false` for the generated options entrypoint;
+    // settings are a full page, so patch it after manifest generation.
+    'build:manifestGenerated': (_wxt, manifest) => {
+      if (manifest.options_ui) {
+        manifest.options_ui.open_in_tab = true;
+      }
+    },
+  },
 });

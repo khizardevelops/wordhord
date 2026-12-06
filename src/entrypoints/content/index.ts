@@ -81,6 +81,10 @@ async function bootstrap(): Promise<void> {
     }
   }
 
+  function siteEnabled(): boolean {
+    return settings.siteToggles[window.location.hostname] !== false;
+  }
+
   function report(status: ScanStatus, matchCount: number, paused = false): void {
     void send('ReportScanStatus', { status, matchCount }).catch(() => undefined);
     if (paused) {
@@ -154,6 +158,13 @@ async function bootstrap(): Promise<void> {
     rescanInFlight = true;
 
     try {
+      if (!siteEnabled()) {
+        registry.clear();
+        clearHighlights();
+        report('disabled', 0);
+        return;
+      }
+
       registry.pruneDisconnected();
 
       const collected = collectPageText(document.body);

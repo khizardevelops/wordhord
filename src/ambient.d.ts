@@ -1,4 +1,6 @@
 // Vite's `?inline` suffix returns a CSS module's text instead of injecting it.
+// Plain `import './x.css'` is a side-effect import handled by the bundler.
+declare module '*.css';
 declare module '*?inline' {
   const css: string;
   export default css;
