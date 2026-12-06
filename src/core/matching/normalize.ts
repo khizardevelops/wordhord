@@ -11,6 +11,7 @@
 
 const LENGTH_CHANGING = /[\u0130\u0300-\u036f]/u;
 const COMBINING_MARK = /^\p{M}$/u;
+const EMPTY = new Int32Array(0);
 
 /** Normalize a single term (lemma or pattern): NFC, lowercase, trimmed, space-collapsed. */
 export function normalizeTerm(value: string): string {
@@ -20,9 +21,14 @@ export function normalizeTerm(value: string): string {
 export interface NormalizedText {
   /** The normalized text the automaton scans. */
   text: string;
-  /** For normalized code unit `i`: start offset in the original text. */
+  /**
+   * True when normalized index `i` corresponds to original index `i` (no composed or
+   * expanded characters). Callers use this to skip the offset arrays entirely.
+   */
+  identity: boolean;
+  /** For normalized code unit `i`: start offset in the original text. Empty when identity. */
   starts: Int32Array;
-  /** For normalized code unit `i`: end offset in the original text. */
+  /** For normalized code unit `i`: end offset in the original text. Empty when identity. */
   ends: Int32Array;
 }
 
@@ -39,15 +45,9 @@ export function normalizeWithMapping(original: string): NormalizedText {
   const text = original.normalize('NFC').toLowerCase();
 
   // Fast path: NFC + lowercasing preserved length and no character can change its
-  // normalized width, so the offset map is the identity.
+  // normalized width, so no offset map is needed at all.
   if (text.length === original.length && !LENGTH_CHANGING.test(original)) {
-    const starts = new Int32Array(text.length);
-    const ends = new Int32Array(text.length);
-    for (let i = 0; i < text.length; i += 1) {
-      starts[i] = i;
-      ends[i] = i + 1;
-    }
-    return { text, starts, ends };
+    return { text, identity: true, starts: EMPTY, ends: EMPTY };
   }
 
   const starts: number[] = [];
@@ -85,6 +85,7 @@ export function normalizeWithMapping(original: string): NormalizedText {
 
   return {
     text: parts.join(''),
+    identity: false,
     starts: Int32Array.from(starts),
     ends: Int32Array.from(ends),
   };

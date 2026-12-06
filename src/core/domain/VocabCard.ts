@@ -54,6 +54,12 @@ export interface VocabCard {
   state: CardState;
   fsrs: FSRSCardData;
   ankiNoteId: number | null;
+  /**
+   * Set when an Anki push failed, so the card is retried opportunistically on the next
+   * successful ping (context § 9.4). Not part of the original § 5.1 field list;
+   * required by the failure-mode table in the same document.
+   */
+  ankiPushFailedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

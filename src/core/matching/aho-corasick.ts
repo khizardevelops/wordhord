@@ -4,28 +4,24 @@
  * Design notes:
  * - The automaton is built iteratively (an explicit BFS queue), so 20k patterns cannot
  *   overflow the stack.
- * - Patterns and page text are normalized with the same function, and every match is
- *   mapped back to offsets in the ORIGINAL text, so callers can build Ranges directly.
- * - Outputs are merged along failure links at build time, so a single forward pass is
- *   enough to discover overlapping candidate matches. Overlaps are then resolved
- *   longest-first, which is what "prefer the saved phrase over its parts" requires.
+ * - During the scan, transitions live in one flat `Map` keyed by `node * 65536 +
+ *   charCode`: a single hash lookup per input character on the happy path, which keeps a
+ *   50k-character page inside the § 8 budget.
+ * - Patterns and page text are normalized identically, and every match is mapped back to
+ *   offsets in the ORIGINAL text, so callers can build Ranges directly.
+ * - Outputs are merged along failure links at build time, so one forward pass discovers
+ *   overlapping candidates. Overlaps are then resolved leftmost-longest, which is what
+ *   "prefer the saved phrase over its parts" requires.
  */
 
 import type { MatchOptions, MatchRange, MatcherEnginePort } from '../ports/MatcherEnginePort';
 import { normalizeTerm, normalizeWithMapping } from './normalize';
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+const TRANSITION_STRIDE = 65_536;
 
-interface TrieNode {
-  /** char code -> child node index */
-  next: Map<number, number>;
-  fail: number;
-  /** Pattern lengths (in normalized code units) that end at this node. */
-  out: number[];
-}
-
-function createNode(): TrieNode {
-  return { next: new Map(), fail: 0, out: [] };
+function transitionKey(node: number, charCode: number): number {
+  return node * TRANSITION_STRIDE + charCode;
 }
 
 function codePointBefore(text: string, index: number): string {
@@ -39,22 +35,34 @@ function codePointBefore(text: string, index: number): string {
   return String.fromCharCode(unit);
 }
 
+interface BuildNode {
+  next: Map<number, number>;
+  fail: number;
+  out: number[];
+}
+
+function createBuildNode(): BuildNode {
+  return { next: new Map(), fail: 0, out: [] };
+}
+
 export class AhoCorasick implements MatcherEnginePort {
-  private nodes: TrieNode[] = [createNode()];
-
-  /** Number of unique normalized patterns currently loaded. */
-  get patternCount(): number {
-    return this.patterns.length;
-  }
-
+  /** (node * 65536 + charCode) -> child node */
+  private transitions = new Map<number, number>();
+  private fail: Int32Array = new Int32Array(1);
+  private outputs: number[][] = [[]];
   private patterns: string[] = [];
 
   constructor(patterns: readonly string[] = []) {
     this.setPatterns(patterns);
   }
 
+  /** Number of unique normalized patterns currently loaded. */
+  get patternCount(): number {
+    return this.patterns.length;
+  }
+
   setPatterns(patterns: readonly string[]): void {
-    const nodes: TrieNode[] = [createNode()];
+    const nodes: BuildNode[] = [createBuildNode()];
     const unique: string[] = [];
     const seen = new Set<string>();
 
@@ -69,64 +77,80 @@ export class AhoCorasick implements MatcherEnginePort {
       let nodeIndex = 0;
       for (let i = 0; i < pattern.length; i += 1) {
         const charCode = pattern.charCodeAt(i);
-        const current = nodes[nodeIndex] as TrieNode;
-        let childIndex = current.next.get(charCode);
-        if (childIndex === undefined) {
-          childIndex = nodes.length;
-          nodes.push(createNode());
-          current.next.set(charCode, childIndex);
+        const node = nodes[nodeIndex] as BuildNode;
+        let child = node.next.get(charCode);
+        if (child === undefined) {
+          child = nodes.length;
+          nodes.push(createBuildNode());
+          node.next.set(charCode, child);
         }
-        nodeIndex = childIndex;
+        nodeIndex = child;
       }
-      (nodes[nodeIndex] as TrieNode).out.push(pattern.length);
+      (nodes[nodeIndex] as BuildNode).out.push(pattern.length);
     }
 
-    this.nodes = nodes;
+    this.buildFailureLinks(nodes);
+    this.flatten(nodes);
     this.patterns = unique;
-    this.buildFailureLinks();
   }
 
-  private buildFailureLinks(): void {
-    const nodes = this.nodes;
+  /** Iterative BFS over the trie; merges each node's outputs with its failure node's. */
+  private buildFailureLinks(nodes: BuildNode[]): void {
     const queue: number[] = [];
 
-    for (const childIndex of (nodes[0] as TrieNode).next.values()) {
-      (nodes[childIndex] as TrieNode).fail = 0;
-      queue.push(childIndex);
+    for (const child of (nodes[0] as BuildNode).next.values()) {
+      (nodes[child] as BuildNode).fail = 0;
+      queue.push(child);
     }
 
-    // BFS with an index cursor keeps the build iterative.
     for (let cursor = 0; cursor < queue.length; cursor += 1) {
       const nodeIndex = queue[cursor] as number;
-      const node = nodes[nodeIndex] as TrieNode;
+      const node = nodes[nodeIndex] as BuildNode;
 
       for (const [charCode, childIndex] of node.next) {
-        const child = nodes[childIndex] as TrieNode;
-        let failIndex = node.fail;
+        const child = nodes[childIndex] as BuildNode;
 
+        let fallback = node.fail;
         for (;;) {
-          const failNode = nodes[failIndex] as TrieNode;
-          const target = failNode.next.get(charCode);
+          const target = (nodes[fallback] as BuildNode).next.get(charCode);
           if (target !== undefined && target !== childIndex) {
             child.fail = target;
             break;
           }
-          if (failIndex === 0) {
+          if (fallback === 0) {
             child.fail = 0;
             break;
           }
-          failIndex = failNode.fail;
+          fallback = (nodes[fallback] as BuildNode).fail;
         }
 
-        // Merge the failure node's outputs so one pass reports every match ending here.
-        const failOut = (nodes[child.fail] as TrieNode).out;
-        if (failOut.length > 0) {
-          child.out = child.out.concat(failOut);
+        const inherited = (nodes[child.fail] as BuildNode).out;
+        if (inherited.length > 0) {
+          child.out.push(...inherited);
         }
-
         queue.push(childIndex);
       }
     }
+  }
+
+  /** Copy the trie into the flat structures the scan loop uses. */
+  private flatten(nodes: BuildNode[]): void {
+    const transitions = new Map<number, number>();
+    const outputs: number[][] = new Array(nodes.length);
+    const fail = new Int32Array(nodes.length);
+
+    for (let nodeIndex = 0; nodeIndex < nodes.length; nodeIndex += 1) {
+      const node = nodes[nodeIndex] as BuildNode;
+      fail[nodeIndex] = node.fail;
+      outputs[nodeIndex] = node.out;
+      for (const [charCode, child] of node.next) {
+        transitions.set(transitionKey(nodeIndex, charCode), child);
+      }
+    }
+
+    this.transitions = transitions;
+    this.fail = fail;
+    this.outputs = outputs;
   }
 
   findMatches(text: string, options: MatchOptions = {}): MatchRange[] {
@@ -136,17 +160,17 @@ export class AhoCorasick implements MatcherEnginePort {
 
     const wordBoundary = options.wordBoundary ?? true;
     const normalized = normalizeWithMapping(text);
-    const nodes = this.nodes;
+    const scanned = normalized.text;
+    const { transitions, fail, outputs } = this;
 
     const candidates: Array<{ start: number; end: number; length: number }> = [];
     let state = 0;
 
-    for (let i = 0; i < normalized.text.length; i += 1) {
-      const charCode = normalized.text.charCodeAt(i);
+    for (let i = 0; i < scanned.length; i += 1) {
+      const charCode = scanned.charCodeAt(i);
 
       for (;;) {
-        const node = nodes[state] as TrieNode;
-        const next = node.next.get(charCode);
+        const next = transitions.get(transitionKey(state, charCode));
         if (next !== undefined) {
           state = next;
           break;
@@ -154,60 +178,60 @@ export class AhoCorasick implements MatcherEnginePort {
         if (state === 0) {
           break;
         }
-        state = node.fail;
+        state = fail[state] as number;
       }
 
-      const outputs = (nodes[state] as TrieNode).out;
-      if (outputs.length === 0) {
+      const ends = outputs[state] as number[];
+      if (ends.length === 0) {
         continue;
       }
 
-      for (const length of outputs) {
+      for (const length of ends) {
         const startIndex = i - length + 1;
-        const start = normalized.starts[startIndex] as number;
-        const end = normalized.ends[i] as number;
+        const start = normalized.identity ? startIndex : (normalized.starts[startIndex] as number);
+        const end = normalized.identity ? i + 1 : (normalized.ends[i] as number);
 
-        if (wordBoundary && !this.isWordBoundary(text, start, end)) {
+        if (wordBoundary && !isWordBoundary(text, start, end)) {
           continue;
         }
         candidates.push({ start, end, length });
       }
     }
 
-    return this.resolveOverlaps(candidates);
+    return resolveOverlaps(candidates);
   }
+}
 
-  private isWordBoundary(originalText: string, start: number, end: number): boolean {
-    if (start > 0 && LETTER_OR_DIGIT.test(codePointBefore(originalText, start))) {
+function isWordBoundary(originalText: string, start: number, end: number): boolean {
+  if (start > 0 && LETTER_OR_DIGIT.test(codePointBefore(originalText, start))) {
+    return false;
+  }
+  if (end < originalText.length) {
+    const nextCodePoint = originalText.codePointAt(end);
+    if (nextCodePoint !== undefined && LETTER_OR_DIGIT.test(String.fromCodePoint(nextCodePoint))) {
       return false;
     }
-    if (end < originalText.length) {
-      const nextCodePoint = originalText.codePointAt(end);
-      if (nextCodePoint !== undefined && LETTER_OR_DIGIT.test(String.fromCodePoint(nextCodePoint))) {
-        return false;
-      }
-    }
-    return true;
+  }
+  return true;
+}
+
+/** Leftmost-longest non-overlapping selection. */
+function resolveOverlaps(
+  candidates: Array<{ start: number; end: number; length: number }>,
+): MatchRange[] {
+  if (candidates.length === 0) {
+    return [];
   }
 
-  /** Leftmost-longest non-overlapping selection. */
-  private resolveOverlaps(
-    candidates: Array<{ start: number; end: number; length: number }>,
-  ): MatchRange[] {
-    if (candidates.length === 0) {
-      return [];
-    }
+  candidates.sort((a, b) => (a.start === b.start ? b.length - a.length : a.start - b.start));
 
-    candidates.sort((a, b) => (a.start === b.start ? b.length - a.length : a.start - b.start));
-
-    const selected: MatchRange[] = [];
-    let lastEnd = -1;
-    for (const candidate of candidates) {
-      if (candidate.start >= lastEnd) {
-        selected.push({ start: candidate.start, end: candidate.end });
-        lastEnd = candidate.end;
-      }
+  const selected: MatchRange[] = [];
+  let lastEnd = -1;
+  for (const candidate of candidates) {
+    if (candidate.start >= lastEnd) {
+      selected.push({ start: candidate.start, end: candidate.end });
+      lastEnd = candidate.end;
     }
-    return selected;
   }
+  return selected;
 }

@@ -34,7 +34,7 @@ describe('ScanPageService', () => {
     expect(result.value.profileActive).toBe(true);
     expect(result.value.profileTargetLang).toBe('es');
     expect(result.value.matches).toEqual([
-      { start: 7, end: 11, cardId: 'card-bank-noun', state: 'Known' },
+      { start: 7, end: 11, cardId: 'card-bank-noun', state: 'Known', due: true },
     ]);
   });
 
