@@ -17,8 +17,20 @@ bun add -d vitest fake-indexeddb @vitest/coverage-v8 eslint prettier typescript
 bunx jsrepo add                           # GradientWaves (Phase 2)
 ```
 
-Scripts (run with `bun run <script>` once they exist): `typecheck` (tsc --noEmit),
-`test` (vitest run), `lint`, `build`, and in Phase 3 `build:firefox`, `zip:firefox`.
+Scripts (all exist now):
+
+```bash
+bun run dev         # WXT dev server with HMR
+bun run build       # chrome-mv3 build -> .output/chrome-mv3
+bun run typecheck   # tsc --noEmit
+bun run test        # vitest run (145 specs)
+bun run lint        # eslint .
+bun run format      # prettier --write .
+```
+
+Load `.output/chrome-mv3` via `chrome://extensions` → Developer mode → Load unpacked.
+
+Phase 3 adds `bun run build:firefox` and `bun run zip:firefox`.
 
 ## Frontend
 

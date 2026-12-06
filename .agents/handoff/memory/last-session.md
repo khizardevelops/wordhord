@@ -6,27 +6,37 @@ Write a clear handoff for the next agent.
 
 ## Summary
 
-- Session started by reading `docs/prompts/inception/README.md` (the Wordhord phase
-  index). No code exists in the repo yet — only planning docs, prompts, and this
-  handoff brain.
-- User directive: **use bun instead of npm.** Switched the inception prompt pack from
-  pnpm/npx to bun (`bunx`, `bun install`, `bun add`, `bun add -d`, `bun run <script>`)
-  and recorded the rule in `rules/style.md` + `references/commands.md`.
-- No build, test, or lint could be run: there is no `package.json` and no source yet.
+Built all of Phase 1 (Chrome MV3 MVP) on branch `phase-1-mvp`, one commit per milestone.
+Session started by reading `docs/prompts/inception/README.md`, then switched the prompt pack
+from pnpm to bun at the user's request, then implemented `00-context.md` + `01-mvp-prompt.md`.
+
+Result: 145 Vitest specs passing across 14 files; `bun run typecheck`, `bun run lint` and
+`bun run build` (chrome-mv3) all pass. Build output: `.output/chrome-mv3` (~336 kB total,
+88 kB content script including the inlined Tailwind theme).
 
 ## Changed
 
-- `docs/prompts/inception/00-context.md`, `01-mvp-prompt.md`, `02-dashboard-prompt.md`,
-  `03-anki-sync-firefox-prompt.md`: pnpm/npx commands → bun equivalents.
-- `.agents/handoff/rules/style.md`: Preferred Tools section now mandates bun.
-- `.agents/handoff/references/commands.md`: added Tooling (bun) command block.
+- `docs/prompts/inception/*`: pnpm/npx → bun/bunx commands.
+- New `src/` tree: core domain/ports/application/matching, adapters (persistence, settings,
+  translation, anki), entrypoints (background, content + Shadow DOM overlay, popup, options),
+  shared protocol/result/ids, `src/ui/theme.css`.
+- Tooling: `wxt.config.ts`, `tsconfig.json`, `vitest.config.ts` (Svelte browser build + CSS
+  processing for component tests), `eslint.config.js`, `.prettierrc`, `docs/VERSIONS.md`.
+- Handoff memory rewritten to describe the built system.
 
 ## Tried But Did Not Finish
 
+- **Automated browser smoke test**: blocked. `google-chrome-stable` 158 warns
+  ``--disable-extensions-except is not allowed in Google Chrome`` and ignores
+  `--load-extension`, so an unpacked extension cannot be loaded in headless branded Chrome.
+  Needs Chrome for Testing or Chromium (both a ~150 MB download) or a human running Chrome.
+  In exchange, the overlay is component-tested in jsdom (`overlay.spec.ts`).
+- Manual acceptance script (§ 12) is therefore **not run**; every manual item is unverified.
+
 ## Next Steps
 
-- Phase 1 is still unstarted. To begin, load `00-context.md` + `01-mvp-prompt.md`
-  together and run milestone 1 (WXT scaffold, Chrome target only).
-- Deliberately left alone: the `npx skills` mentions in `AGENTS.md` and
-  `.agents/handoff/README.md`, since that is the skills CLI's own documented
-  invocation, not a project package manager.
+1. Load `.output/chrome-mv3` unpacked in Chrome and run the acceptance script; file any
+   failure in `references/bugs.md` with a concrete next action.
+2. Check the popover at scroll/resize edges and the focus-return path — jsdom cannot
+   verify layout or real focus behaviour.
+3. Only after acceptance: cut `phase-2-dashboard` from the accepted tip and start Phase 2.

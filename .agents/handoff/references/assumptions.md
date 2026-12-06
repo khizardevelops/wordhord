@@ -6,6 +6,25 @@ Record what this project takes as true but has not proven. An assumption written
 
 ## Active Assumptions
 
+- Chrome stable supports `CSS.highlights`, `caretPositionFromPoint`, IndexedDB in MV3 service
+  workers, and `chrome.permissions.request` from the options page.
+- AnkiConnect is reachable at `http://127.0.0.1:8765` and returns CORS-permitted responses
+  once the extension origin is in `webCorsOriginList`.
+- The on-device `Translator` API is optional: when absent the pipeline degrades to BYOK or
+  the external Google Translate link.
+- The 150k-character valve plus per-frame scanning keeps worst-case pages responsive at
+  60 fps-ish scrolling; only synthetic measurements exist so far.
+
 ## Needs Verification
 
+- **Everything in the Phase 1 acceptance script** — nothing has been run in a real browser.
+- That the popover stays inside the viewport at scroll edges and above the fold.
+- That focus returns to the previously focused element after Esc in all host pages.
+- That the Aho-Corasick build for ~10k real cards stays under the 50 ms rebuild budget
+  (only the scan path is measured).
+- That the mutation-storm pause behaves on a real SPA (Gmail/chat apps).
+
 ## Invalidated
+
+- *"Headless Chrome can load an unpacked extension with `--load-extension`."* Branded
+  Chrome 158 ignores that flag; automated acceptance needs Chrome for Testing/Chromium.
