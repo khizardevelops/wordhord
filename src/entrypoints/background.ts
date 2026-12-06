@@ -1,0 +1,371 @@
+import { defineBackground } from 'wxt/utils/define-background';
+import { AhoCorasick } from '../core/matching/aho-corasick';
+import { ScanPageService } from '../core/application/scan-page-service';
+import { SaveCardService, TranslateService } from '../core/application/translate-and-save-service';
+import { ReviewCardService } from '../core/application/review-card-service';
+import { AnkiSyncService } from '../core/application/anki-sync-service';
+import { createLanguageProfile } from '../core/domain/LanguageProfile';
+import { matcherPatternsForCard } from '../core/domain/identity';
+import { createDatabase } from '../adapters/persistence/db';
+import { DexieVocabRepository } from '../adapters/persistence/dexie-vocab-repository';
+import { DexieProfileRepository } from '../adapters/persistence/dexie-profile-repository';
+import {
+  DuplicateCardError,
+  StorageUnavailableError,
+} from '../adapters/persistence/errors';
+import { ChromeStorageSettingsAdapter } from '../adapters/settings/chrome-storage-settings-adapter';
+import { AnkiConnectAdapter } from '../adapters/anki/anki-connect-adapter';
+import { ByokOpenAiTranslator } from '../adapters/translation/byok-openai-translator';
+import { ChromeBuiltinTranslator } from '../adapters/translation/chrome-builtin-translator';
+import { TranslatorPipeline } from '../adapters/translation/translator-pipeline';
+import type { MatcherEnginePort } from '../core/ports/MatcherEnginePort';
+import type { TranslatorPort } from '../core/ports/TranslatorPort';
+import type { ExportBlob } from '../core/domain/ExportBlob';
+import { EXPORT_FORMAT, EXPORT_VERSION } from '../core/domain/ExportBlob';
+import { uuidv7 } from '../shared/ids';
+import {
+  appError,
+  err,
+  ok,
+  toAppError,
+  type AppError,
+  type Result,
+} from '../shared/result';
+import type {
+  Message,
+  ScanStatusResponse,
+  SettingsChangedBroadcast,
+} from '../shared/protocol';
+
+/** Debounce for automaton rebuilds after a card mutation (context § 4 / budget table). */
+const REBUILD_DEBOUNCE_MS = 2_000;
+
+export default defineBackground(() => {
+  const db = createDatabase();
+  const cards = new DexieVocabRepository(db);
+  const profiles = new DexieProfileRepository(db);
+  const settingsPort = new ChromeStorageSettingsAdapter();
+  const ankiGateway = new AnkiConnectAdapter();
+  const ankiSync = new AnkiSyncService(cards, profiles, ankiGateway);
+
+  // The matcher is owned by the background. Scans read `current`; rebuilds construct a
+  // brand-new automaton and swap the reference atomically, so a scan never sees a
+  // half-built trie.
+  const matcher: { current: AhoCorasick } = { current: new AhoCorasick() };
+  const matcherView: MatcherEnginePort = {
+    setPatterns: (patterns) => matcher.current.setPatterns(patterns),
+    findMatches: (text, options) => matcher.current.findMatches(text, options),
+  };
+
+  const scanService = new ScanPageService({ matcher: matcherView, cards, profiles });
+  const reviewService = new ReviewCardService({ cards, profiles });
+  const saveService = new SaveCardService({ cards, profiles, anki: ankiSync });
+
+  const scanStatuses = new Map<number, ScanStatusResponse>();
+
+  let rebuildTimer: ReturnType<typeof setTimeout> | null = null;
+  let rebuildChain: Promise<void> = Promise.resolve();
+
+  async function currentTranslator(): Promise<TranslatorPort> {
+    const settings = await settingsPort.get();
+    const byokConfig = settings.byok.translation;
+    return new TranslatorPipeline({
+      byok: byokConfig ? new ByokOpenAiTranslator(byokConfig) : null,
+      builtin: settings.builtinTranslatorEnabled ? new ChromeBuiltinTranslator() : null,
+    });
+  }
+
+  async function collectPatterns(): Promise<string[]> {
+    const profile = await profiles.getActiveProfile();
+    if (!profile) {
+      return [];
+    }
+    const active = await cards.listCards(profile.id);
+    return active.flatMap(matcherPatternsForCard);
+  }
+
+  function rebuildNow(): Promise<void> {
+    rebuildChain = rebuildChain
+      .then(async () => {
+        const patterns = await collectPatterns();
+        matcher.current = new AhoCorasick(patterns);
+      })
+      .catch((cause: unknown) => {
+        // A rebuild failure must never break scanning: the previous automaton stays live.
+        console.warn('[wordhord] matcher rebuild failed', cause);
+      });
+    return rebuildChain;
+  }
+
+  function scheduleRebuild(): void {
+    if (rebuildTimer !== null) {
+      clearTimeout(rebuildTimer);
+    }
+    rebuildTimer = setTimeout(() => {
+      rebuildTimer = null;
+      void rebuildNow();
+    }, REBUILD_DEBOUNCE_MS);
+  }
+
+  async function broadcastSettings(): Promise<void> {
+    let settings;
+    try {
+      settings = await settingsPort.get();
+    } catch {
+      return;
+    }
+    const broadcast: SettingsChangedBroadcast = { type: 'SettingsChanged', settings };
+    const tabs = await chrome.tabs.query({});
+    await Promise.all(
+      tabs.map(async (tab) => {
+        if (tab.id === undefined) {
+          return;
+        }
+        try {
+          await chrome.tabs.sendMessage(tab.id, broadcast);
+        } catch {
+          // No content script in that tab (chrome:// pages, PDF viewer, etc.).
+        }
+      }),
+    );
+  }
+
+  async function run<T>(fn: () => Promise<T>): Promise<Result<T, AppError>> {
+    try {
+      return ok(await fn());
+    } catch (cause) {
+      if (cause instanceof StorageUnavailableError) {
+        return err(
+          appError(
+            'storage-unavailable',
+            'Local storage is unavailable. Close private windows or free up disk space.',
+          ),
+        );
+      }
+      if (cause instanceof DuplicateCardError) {
+        return err(appError('duplicate-card', 'That word is already saved'));
+      }
+      return err(toAppError(cause));
+    }
+  }
+
+  function validateBlob(value: unknown): ExportBlob | null {
+    if (typeof value !== 'object' || value === null) {
+      return null;
+    }
+    const blob = value as Partial<ExportBlob>;
+    if (blob.format !== EXPORT_FORMAT || blob.version !== EXPORT_VERSION) {
+      return null;
+    }
+    if (!Array.isArray(blob.profiles) || !Array.isArray(blob.cards) || !Array.isArray(blob.reviewLogs)) {
+      return null;
+    }
+    return blob as ExportBlob;
+  }
+
+  async function refreshAfterMutation(): Promise<void> {
+    scheduleRebuild();
+    await broadcastSettings();
+  }
+
+  async function route(
+    message: Message,
+    sender: chrome.runtime.MessageSender,
+  ): Promise<Result<unknown, AppError>> {
+    switch (message.type) {
+      case 'ScanText':
+        return scanService.scan({ text: message.text, frameUrl: message.frameUrl });
+
+      case 'ResolveHit':
+        return reviewService.cardView(message.cardId);
+
+      case 'TranslateSelection': {
+        const translator = await currentTranslator();
+        return new TranslateService(translator, profiles).execute({
+          text: message.text,
+          sentence: message.sentence,
+          sourceUrl: message.sourceUrl,
+          sourceTitle: message.sourceTitle,
+        });
+      }
+
+      case 'SaveCard': {
+        const result = await saveService.execute(message);
+        if (result.ok) {
+          await refreshAfterMutation();
+        }
+        return result;
+      }
+
+      case 'ReviewCard': {
+        const result = await reviewService.review(message.cardId, message.grade);
+        if (result.ok) {
+          await refreshAfterMutation();
+        }
+        return result;
+      }
+
+      case 'DeleteCard': {
+        const result = await reviewService.deleteCard(message.cardId);
+        if (result.ok) {
+          await refreshAfterMutation();
+        }
+        return result;
+      }
+
+      case 'AnkiStatus':
+        return run(async () => {
+          const status = await ankiSync.status();
+          const profile = await profiles.getActiveProfile();
+          if (status.status === 'ok' && profile) {
+            await ankiSync.retryPending(profile.id);
+            await refreshAfterMutation();
+          }
+          return status;
+        });
+
+      case 'GetSettings':
+        return run(() => settingsPort.get());
+
+      case 'SetSettings': {
+        const result = await run(async () => settingsPort.set(message.patch));
+        if (result.ok) {
+          await refreshAfterMutation();
+        }
+        return result;
+      }
+
+      case 'GetStats':
+        return reviewService.stats();
+
+      case 'GetProfiles':
+        return run(() => profiles.listProfiles());
+
+      case 'PutProfile':
+        return run(async () => {
+          const existing = message.id ? await profiles.getProfile(message.id) : null;
+          const profile = createLanguageProfile({
+            id: message.id ?? uuidv7(),
+            targetLang: message.targetLang,
+            nativeLang: message.nativeLang,
+            createdAt: existing?.createdAt ?? new Date().toISOString(),
+            active: existing?.active ?? false,
+            ankiDeck: message.ankiDeck,
+          });
+          await profiles.putProfile(profile);
+
+          if (message.makeActive || !existing) {
+            await profiles.setActiveProfile(profile.id);
+            await settingsPort.set({ activeProfileId: profile.id });
+            await refreshAfterMutation();
+            return { ...profile, active: true };
+          }
+          await refreshAfterMutation();
+          return profile;
+        });
+
+      case 'SetActiveProfile':
+        return run(async () => {
+          const profile = await profiles.setActiveProfile(message.id);
+          await settingsPort.set({ activeProfileId: message.id });
+          await refreshAfterMutation();
+          return profile;
+        });
+
+      case 'DeleteProfile':
+        return run(async () => {
+          await profiles.deleteProfile(message.id);
+          const settings = await settingsPort.get();
+          if (settings.activeProfileId === message.id) {
+            const remaining = await profiles.listProfiles();
+            const next = remaining[0] ?? null;
+            if (next) {
+              await profiles.setActiveProfile(next.id);
+            }
+            await settingsPort.set({ activeProfileId: next?.id ?? null });
+          }
+          await refreshAfterMutation();
+          return { deleted: true as const };
+        });
+
+      case 'CreateAnkiNoteModel':
+        return run(async () => {
+          await ankiSync.createNoteModel();
+          return { created: true as const };
+        });
+
+      case 'ExportData':
+        return run(async () => {
+          const blob = await cards.getAllBlobs();
+          const allProfiles = await profiles.listProfiles();
+          return { ...blob, profiles: allProfiles };
+        });
+
+      case 'ImportData':
+        return run(async () => {
+          const blob = validateBlob(message.blob);
+          if (!blob) {
+            throw new Error('That file is not a Wordhord export');
+          }
+          await cards.replaceAllFromBlob(blob);
+          const settings = await settingsPort.get();
+          const activeProfileId = blob.profiles.find((profile) => profile.active)?.id ?? null;
+          if (activeProfileId !== settings.activeProfileId) {
+            await settingsPort.set({ activeProfileId });
+          }
+          await refreshAfterMutation();
+          return { cards: blob.cards.length, profiles: blob.profiles.length };
+        });
+
+      case 'TestByokTranslation':
+        return run(async () => {
+          const translator = new ByokOpenAiTranslator(message.config);
+          try {
+            const senses = await translator.translate('hello', 'en', 'es');
+            return { ok: true, message: `Connected — got ${senses.length} sense(s)` };
+          } catch (cause) {
+            const error = cause instanceof Error ? cause.message : 'Connection failed';
+            return { ok: false, message: error };
+          }
+        });
+
+      case 'ReportScanStatus': {
+        const tabId = sender.tab?.id;
+        if (tabId !== undefined) {
+          scanStatuses.set(tabId, {
+            status: message.status,
+            matchCount: message.matchCount,
+          });
+        }
+        return ok({ ack: true as const });
+      }
+
+      case 'GetScanStatus':
+        return ok(
+          scanStatuses.get(message.tabId) ?? { status: 'not-scanned' as const, matchCount: 0 },
+        );
+
+      /* c8 ignore next 3 -- exhaustive switch guard */
+      default:
+        return err(appError('invalid-input', 'Unknown message type'));
+    }
+  }
+
+  chrome.runtime.onMessage.addListener(
+    (raw: unknown, sender, sendResponse: (response: Result<unknown, AppError>) => void) => {
+      if (typeof raw !== 'object' || raw === null || !('type' in raw)) {
+        return false;
+      }
+
+      void route(raw as Message, sender)
+        .then(sendResponse)
+        .catch((cause: unknown) => sendResponse(err(toAppError(cause))));
+
+      // Keep the channel open for the async response.
+      return true;
+    },
+  );
+
+  // Initial automaton build is immediate; later builds are debounced.
+  void rebuildNow();
+});
