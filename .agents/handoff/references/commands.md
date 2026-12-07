@@ -50,8 +50,9 @@ Surfaces (extension id from `chrome://extensions`):
 Acceptance scripts (headless Chrome for Testing via CDP; start them after `bun run build`):
 
 ```bash
-node .cache/e2e.mjs            # Phase 1 flow, 35 checks (fakes AnkiConnect on 127.0.0.1:8765)
-node .cache/e2e-dashboard.mjs  # Phase 2/3 dashboard, 31 checks incl. the .apkg round trip
+node .cache/e2e.mjs            # Phase 1 flow, 36 checks (fakes AnkiConnect on 127.0.0.1:8765)
+node .cache/e2e-dashboard.mjs  # dashboard/settings UI, 32 checks incl. the .apkg round trip
+node .cache/screens.mjs        # dashboard + settings screenshots in both themes -> .cache/shots
 node .cache/apkg-inspect.mjs .cache/dash-profile  # read a package back with SQLite
 ```
 

@@ -112,6 +112,30 @@ Record settled decisions and the reasoning behind them.
   performs network I/O; the options page requests the origin permission first and shows a
   "Loaded N models" status. Presets show the base URL read-only; only Custom exposes it.
 
+- **"Glass on Solid" is the UI direction** (`src/ui/theme.css`): one flat zero-hue
+  ground (`#f2f2f4` light, `#050506` dark), translucent neutral glass panels, and a single
+  hot-pink accent reserved for primary/grade buttons, toggles, focus rings, progress, the
+  growth line and the forecast peak. No canvas, gradients, glow pools or tinted neutrals.
+  The old GradientWaves background is gone; the harness now asserts there is no canvas.
+- **Tokens are defined on `:root, html[data-theme='light']` and overridden by
+  `html[data-theme='dark']`, with an extra `.wh-theme` scope for the content script.**
+  `:root`/`html` selectors cannot match inside a shadow tree, so `overlay.ts` wraps its
+  mount target in `.wh-theme` and sets `data-theme` on it (`prefers-color-scheme`, kept in
+  sync with a media-query listener). That wrapper is what gives the in-page popover a real
+  glass background instead of unresolved `var()` fallbacks. Theme choice for extension
+  pages is `localStorage("wh-theme")` (applied by `src/ui/theme.ts` before first paint),
+  falling back to `prefers-color-scheme`.
+- **Legacy Phase 1 token names are aliases** (`--glass-text`, `--glass-bg`,
+  `--glass-border`, `--glass-blur`, `--shadow-glass`, `--specular-top`, `--highlight-*`),
+  so the popup and in-page overlay picked up the new palette without a rewrite.
+- **`PickCard` is a real `<button>` with `aria-pressed`** rather than a radio group: the
+  translation and speech pages allow both providers to be usable at once (BYOK first, then
+  built-in fallback), and the selected look is only an accent hairline plus a pink dot.
+- **The Settings → Speech panel is a component (`TtsSettings.svelte`) on the shared design
+  system**, but the settings page still owns its data: it re-reads settings on mount and
+  writes patches through `SetSettings`, keeping the "background is the only writer to
+  storage" rule.
+
 ## Rejected Options
 
 - shadcn-svelte CLI: its init assumes a standalone SvelteKit layout and rewrites the global

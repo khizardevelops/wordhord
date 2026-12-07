@@ -15,9 +15,7 @@
     type ByokProviderConfig,
     type ExtensionSettings,
   } from '../../core/domain/settings';
-  import type { AnkiStatusResponse } from '../../shared/protocol';
-  import type { ExportBlob } from '../../core/domain/ExportBlob';
-  import { downloadFile } from '../../shared/download';
+  import type { AnkiStatusResponse, AnkiSyncSummary } from '../../shared/protocol';
   import { extensionApi, extensionOrigin } from '../../shared/browser';
   import { send } from '../content/messaging';
   import TtsSettings from './TtsSettings.svelte';
@@ -39,10 +37,66 @@
     validateProfileForm,
     type ByokFieldErrors,
   } from './settings-logic';
+  import HairlineButton from '../../ui/components/HairlineButton.svelte';
+  import GlassInput from '../../ui/components/GlassInput.svelte';
+  import GlassSelect from '../../ui/components/GlassSelect.svelte';
+  import PickCard from '../../ui/components/PickCard.svelte';
+  import SettingRow from '../../ui/components/SettingRow.svelte';
+  import ToggleSwitch from '../../ui/components/ToggleSwitch.svelte';
+  import Modal from '../../ui/components/Modal.svelte';
+  import Snippet from '../../ui/components/Snippet.svelte';
+  import ThemeToggle from '../../ui/components/ThemeToggle.svelte';
+  import ToastHost from '../../ui/components/ToastHost.svelte';
+  import { toast } from '../../ui/toast.svelte';
 
+  type Panel = 'profiles' | 'translation' | 'anki' | 'highlights' | 'speech' | 'data';
+
+  const NAV: { id: Panel; label: string; group: 'Configuration' | 'Your data'; icon: string }[] = [
+    {
+      id: 'profiles',
+      label: 'Profiles',
+      group: 'Configuration',
+      icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75M9 7a4 4 0 1 0 0 .01',
+    },
+    {
+      id: 'translation',
+      label: 'Translation',
+      group: 'Configuration',
+      icon: 'm5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10M14 18h6',
+    },
+    {
+      id: 'anki',
+      label: 'Anki',
+      group: 'Configuration',
+      icon: 'm17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3',
+    },
+    {
+      id: 'highlights',
+      label: 'Highlights',
+      group: 'Configuration',
+      icon: 'm9 11-6 6v3h9l3-3m7-8-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4Z',
+    },
+    {
+      id: 'speech',
+      label: 'Speech',
+      group: 'Configuration',
+      icon: 'M11 5 6 9H2v6h4l5 4V5ZM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14',
+    },
+    {
+      id: 'data',
+      label: 'Data',
+      group: 'Your data',
+      icon: 'M2 3h20v5H2zM4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4',
+    },
+  ];
+
+  let panel = $state<Panel>('profiles');
+  let version = $state('');
   let settings = $state<ExtensionSettings>(DEFAULT_SETTINGS);
   let profiles = $state<LanguageProfile[]>([]);
+  let counts = $state<Record<string, number>>({});
   let anki = $state<AnkiStatusResponse>({ status: 'unknown', noteModelPresent: false });
+  let ankiPingMs = $state<number | null>(null);
   let loading = $state(true);
   let globalError = $state<string | null>(null);
   let status = $state<Record<string, string>>({});
@@ -50,6 +104,9 @@
 
   let profileForm = $state({ targetLang: 'es', nativeLang: 'en', ankiDeck: defaultAnkiDeck('es') });
   let profileErrors = $state<Record<string, string | undefined>>({});
+  let profileModal = $state(false);
+  let editingProfileId = $state<string | null>(null);
+  let modalMode = $state<'form' | 'delete'>('form');
 
   const savedByok = $derived(settings.byok.translation);
   // Seeded with the DeepSeek preset; onMount overwrites everything from saved settings.
@@ -59,27 +116,19 @@
   let byokModel = $state('');
   let keyField = $state(emptyApiKeyField());
   let byokErrors = $state<ByokFieldErrors>({});
+  let byokRevealed = $state(false);
+  let revealKey = $state(false);
   let fetchedModels = $state<string[]>([]);
+  let testPill = $state<{ tone: 'ok' | 'warn' | 'err'; label: string } | null>(null);
 
   let deckDraft = $state('');
   let syncConfig = $state<ProfileSyncConfig>({ ...DEFAULT_PROFILE_SYNC });
   let savedHex = $state('#facc15');
   let dueHex = $state('#34d399');
-  let importPreview = $state<ExportBlob | null>(null);
-  let importError = $state<string | null>(null);
-  let pendingDeleteId = $state<string | null>(null);
-  let revealKey = $state(false);
 
   const activeProfile = $derived(profiles.find((profile) => profile.active) ?? null);
-  const activeProfileLabel = $derived(
-    activeProfile
-      ? `${activeProfile.targetLang.toUpperCase()} → ${activeProfile.nativeLang.toUpperCase()}`
-      : 'No active profile',
-  );
   const translationSummary = $derived(
-    savedByok
-      ? `${savedByok.label} · ${savedByok.model}`
-      : 'No provider yet — browser translator only',
+    savedByok ? `${savedByok.label} · ${savedByok.model}` : 'Browser translator only',
   );
   // Only the provider's own `/models` answer is offered: preset ids go stale per account.
   const byokModelSuggestions = $derived(fetchedModels);
@@ -88,14 +137,37 @@
       fetchedModels.length === 0 ||
       fetchedModels.includes(byokModel.trim()),
   );
+  const byokSelected = $derived(Boolean(savedByok) || byokRevealed);
   // `chrome-extension://…` on Chrome, `moz-extension://…` on Firefox (see shared/browser.ts).
   const ankiConnectOrigin = $derived(extensionOrigin());
+  const presetOptions = $derived(
+    BYOK_PRESETS.map((preset) => ({ value: preset.id, label: preset.label })),
+  );
+
+  function languageLabel(code: string): string {
+    return (
+      LANGUAGE_OPTIONS.find((language) => language.code === code)?.label ?? code.toUpperCase()
+    );
+  }
 
   onMount(async () => {
+    try {
+      version = extensionApi().runtime.getManifest().version;
+    } catch {
+      version = '';
+    }
+
     const [settingsResult, profilesResult, ankiResult] = await Promise.all([
       send('GetSettings', {}),
       send('GetProfiles', {}),
-      send('AnkiStatus', {}),
+      (async () => {
+        const start = performance.now();
+        const response = await send('AnkiStatus', {});
+        if (response.ok) {
+          ankiPingMs = Math.max(1, Math.round(performance.now() - start));
+        }
+        return response;
+      })(),
     ]);
 
     if (settingsResult.ok) {
@@ -106,6 +178,7 @@
     }
     if (profilesResult.ok) {
       profiles = profilesResult.value;
+      void refreshCounts();
     }
     if (ankiResult.ok) {
       anki = ankiResult.value;
@@ -121,6 +194,7 @@
       byokBaseUrl = byok.baseUrl;
       byokModel = byok.model;
       byokPreset = BYOK_PRESETS.find((preset) => preset.baseUrl === byok.baseUrl)?.id ?? 'custom';
+      byokRevealed = true;
     }
     keyField = emptyApiKeyField(byok?.apiKey ?? '');
     savedHex = rgbaToHex(value.highlight.savedColor);
@@ -134,12 +208,29 @@
     }
   });
 
-  function setStatus(section: string, message: string): void {
-    status = { ...status, [section]: message };
+  async function refreshProfiles(): Promise<void> {
+    const refreshed = await send('GetProfiles', {});
+    if (refreshed.ok) {
+      profiles = refreshed.value;
+      void refreshCounts();
+    }
   }
 
-  function setBusy(section: string, value: boolean): void {
-    busy = { ...busy, [section]: value };
+  async function refreshCounts(): Promise<void> {
+    const next: Record<string, number> = {};
+    await Promise.all(
+      profiles.map(async (profile) => {
+        const response = await send('ListCards', { profileId: profile.id });
+        if (response.ok) {
+          next[profile.id] = response.value.length;
+        }
+      }),
+    );
+    counts = next;
+  }
+
+  function setStatus(section: string, message: string): void {
+    status = { ...status, [section]: message };
   }
 
   async function saveSettings(patch: Partial<ExtensionSettings>, section: string): Promise<void> {
@@ -147,21 +238,45 @@
     if (result.ok) {
       settings = result.value;
       setStatus(section, 'Saved');
+      toast('Saved');
     } else {
       setStatus(section, result.error.message);
     }
   }
 
-  async function copy(text: string, section: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(text);
-      setStatus(section, 'Copied to clipboard');
-    } catch {
-      setStatus(section, 'Copy failed — select the text manually');
-    }
+  // ------------------------------------------------------------ profiles
+
+  function openAddProfile(): void {
+    editingProfileId = null;
+    modalMode = 'form';
+    profileErrors = {};
+    profileForm = {
+      targetLang: 'es',
+      nativeLang: 'en',
+      ankiDeck: defaultAnkiDeck('es'),
+    };
+    profileModal = true;
   }
 
-  async function createProfile(): Promise<void> {
+  function openEditProfile(profile: LanguageProfile): void {
+    editingProfileId = profile.id;
+    modalMode = 'form';
+    profileErrors = {};
+    profileForm = {
+      targetLang: profile.targetLang,
+      nativeLang: profile.nativeLang,
+      ankiDeck: profile.ankiDeck,
+    };
+    profileModal = true;
+  }
+
+  function closeProfileModal(): void {
+    profileModal = false;
+    modalMode = 'form';
+    profileErrors = {};
+  }
+
+  async function saveProfile(): Promise<void> {
     const result = validateProfileForm(profileForm);
     profileErrors = result.errors;
     if (!result.valid) {
@@ -169,123 +284,54 @@
     }
 
     const response = await send('PutProfile', {
+      id: editingProfileId ?? undefined,
       targetLang: profileForm.targetLang.trim(),
       nativeLang: profileForm.nativeLang.trim(),
       ankiDeck: profileForm.ankiDeck.trim(),
-      makeActive: true,
+      makeActive: editingProfileId ? undefined : true,
     });
 
     if (!response.ok) {
       profileErrors = { targetLang: response.error.message };
       return;
     }
-    const refreshed = await send('GetProfiles', {});
-    if (refreshed.ok) {
-      profiles = refreshed.value;
-    }
-    profileErrors = {};
-    setStatus('profiles', 'Profile created and activated');
+    await refreshProfiles();
+    closeProfileModal();
+    toast(editingProfileId ? 'Profile updated' : 'Profile created and activated');
   }
 
   async function activateProfile(id: string): Promise<void> {
     const response = await send('SetActiveProfile', { id });
     if (!response.ok) {
-      setStatus('profiles', response.error.message);
+      toast(response.error.message, 'err');
       return;
     }
-    const refreshed = await send('GetProfiles', {});
-    if (refreshed.ok) profiles = refreshed.value;
-    setStatus('profiles', 'Active profile updated');
+    await refreshProfiles();
+    toast('Active profile updated');
   }
 
-  async function removeProfile(id: string): Promise<void> {
-    pendingDeleteId = null;
-    const response = await send('DeleteProfile', { id });
-    if (!response.ok) {
-      setStatus('profiles', response.error.message);
+  async function removeProfile(): Promise<void> {
+    if (!editingProfileId) {
       return;
     }
-    const refreshed = await send('GetProfiles', {});
-    if (refreshed.ok) profiles = refreshed.value;
-    setStatus('profiles', 'Profile deleted');
+    const response = await send('DeleteProfile', { id: editingProfileId });
+    if (!response.ok) {
+      toast(response.error.message, 'err');
+      return;
+    }
+    await refreshProfiles();
+    closeProfileModal();
+    toast('Profile deleted');
   }
+
+  // ------------------------------------------------------------ translation (BYOK)
 
   function startKeyEdit(): void {
     keyField = beginApiKeyEdit(keyField);
-    revealKey = false;
   }
 
   function cancelKeyEdit(): void {
     keyField = cancelApiKeyEdit(keyField, savedByok?.apiKey ?? '');
-    revealKey = false;
-  }
-
-  async function saveDeck(): Promise<void> {
-    if (!activeProfile) {
-      return;
-    }
-    const response = await send('PutProfile', {
-      id: activeProfile.id,
-      targetLang: activeProfile.targetLang,
-      nativeLang: activeProfile.nativeLang,
-      ankiDeck: deckDraft,
-    });
-    if (!response.ok) {
-      setStatus('anki', response.error.message);
-      return;
-    }
-    const refreshed = await send('GetProfiles', {});
-    if (refreshed.ok) profiles = refreshed.value;
-    setStatus('anki', 'Deck saved');
-  }
-
-  async function saveSync(patch: Partial<ProfileSyncConfig>): Promise<void> {
-    if (!activeProfile) {
-      return;
-    }
-    const next = { ...syncConfig, ...patch };
-    syncConfig = next;
-    const response = await send('PutProfile', {
-      id: activeProfile.id,
-      targetLang: activeProfile.targetLang,
-      nativeLang: activeProfile.nativeLang,
-      ankiDeck: activeProfile.ankiDeck,
-      sync: next,
-    });
-    if (!response.ok) {
-      setStatus('anki', response.error.message);
-      return;
-    }
-    const refreshed = await send('GetProfiles', {});
-    if (refreshed.ok) profiles = refreshed.value;
-    setStatus('anki', 'Sync settings saved');
-  }
-
-  async function syncNow(): Promise<void> {
-    if (!activeProfile) {
-      return;
-    }
-    setBusy('anki', true);
-    const response = await send('SyncAnki', { profileId: activeProfile.id });
-    setBusy('anki', false);
-    if (!response.ok) {
-      setStatus('anki', response.error.message);
-      return;
-    }
-    const refreshed = await send('GetProfiles', {});
-    if (refreshed.ok) profiles = refreshed.value;
-    const summary = response.value;
-    setStatus(
-      'anki',
-      `Synced: ${summary.pulled} pulled, ${summary.pushed} pushed, ${summary.updated} updated, ${summary.conflicts} conflicts, ${summary.orphans} orphaned`,
-    );
-  }
-
-  function formatSyncTime(value: string | null | undefined): string {
-    if (!value) {
-      return 'never';
-    }
-    return new Date(value).toLocaleString();
   }
 
   async function ensurePermission(baseUrl: string): Promise<string | null> {
@@ -334,8 +380,8 @@
     }
     settings = response.value;
     applySettingsToForms(response.value);
-    revealKey = false;
     setStatus('byok', 'Provider saved');
+    toast('Provider saved');
     if (fetchedModels.length === 0) {
       void hydrateModels();
     }
@@ -442,100 +488,18 @@
       return;
     }
     setBusy('byok', true);
+    testPill = { tone: 'warn', label: 'Testing…' };
+    const start = performance.now();
     const response = await send('TestByokTranslation', { config });
+    const ms = Math.max(1, Math.round(performance.now() - start));
     setBusy('byok', false);
-    setStatus('byok', response.ok ? response.value.message : response.error.message);
-  }
-
-  async function testAnki(): Promise<void> {
-    setBusy('anki', true);
-    const response = await send('AnkiStatus', {});
-    setBusy('anki', false);
-    if (!response.ok) {
-      setStatus('anki', response.error.message);
-      return;
-    }
-    anki = response.value;
-    setStatus(
-      'anki',
-      response.value.status === 'ok'
-        ? response.value.noteModelPresent
-          ? 'Connected, note type present'
-          : 'Connected, but the WordhordBasic note type is missing'
-        : `Anki status: ${response.value.status}`,
-    );
-  }
-
-  async function createNoteModel(): Promise<void> {
-    setBusy('anki', true);
-    const response = await send('CreateAnkiNoteModel', {});
-    setBusy('anki', false);
-    setStatus('anki', response.ok ? 'Note type created' : response.error.message);
     if (response.ok) {
-      await testAnki();
+      testPill = { tone: 'ok', label: `Connected · ${ms} ms` };
+      setStatus('byok', response.value.message);
+    } else {
+      testPill = { tone: 'err', label: 'Failed' };
+      setStatus('byok', response.error.message);
     }
-  }
-
-  async function exportData(): Promise<void> {
-    setBusy('data', true);
-    const response = await send('ExportData', {});
-    setBusy('data', false);
-    if (!response.ok) {
-      setStatus('data', response.error.message);
-      return;
-    }
-
-    downloadFile(
-      JSON.stringify(response.value, null, 2),
-      `wordhord-export-${new Date().toISOString().slice(0, 10)}.json`,
-      'application/json',
-    );
-    setStatus('data', `Exported ${response.value.cards.length} cards`);
-  }
-
-  async function readImportFile(event: Event): Promise<void> {
-    importError = null;
-    importPreview = null;
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) {
-      return;
-    }
-    try {
-      const parsed = JSON.parse(await file.text()) as ExportBlob;
-      if (
-        parsed.format !== 'wordhord-export' ||
-        !Array.isArray(parsed.cards) ||
-        !Array.isArray(parsed.profiles)
-      ) {
-        importError = 'That file is not a Wordhord export';
-        return;
-      }
-      importPreview = parsed;
-    } catch {
-      importError = 'That file is not valid JSON';
-    }
-  }
-
-  async function confirmImport(): Promise<void> {
-    if (!importPreview) {
-      return;
-    }
-    setBusy('data', true);
-    const response = await send('ImportData', { blob: importPreview });
-    setBusy('data', false);
-    if (!response.ok) {
-      setStatus('data', response.error.message);
-      return;
-    }
-    importPreview = null;
-    const [settingsResult, profilesResult] = await Promise.all([
-      send('GetSettings', {}),
-      send('GetProfiles', {}),
-    ]);
-    if (settingsResult.ok) settings = settingsResult.value;
-    if (profilesResult.ok) profiles = profilesResult.value;
-    setStatus('data', 'Import complete');
   }
 
   function onPresetChange(event: Event): void {
@@ -544,6 +508,7 @@
     const applied = applyPreset(id, { apiKey: providerKey(), label: byokLabel });
     fetchedModels = [];
     byokErrors = {};
+    testPill = null;
     if (applied) {
       byokLabel = applied.label;
       byokBaseUrl = applied.baseUrl;
@@ -555,6 +520,105 @@
     // Safe to re-read only for the provider whose key and permission are already saved.
     void hydrateModels();
   }
+
+  // ------------------------------------------------------------ anki
+
+  async function saveDeck(): Promise<void> {
+    if (!activeProfile) {
+      return;
+    }
+    const response = await send('PutProfile', {
+      id: activeProfile.id,
+      targetLang: activeProfile.targetLang,
+      nativeLang: activeProfile.nativeLang,
+      ankiDeck: deckDraft,
+    });
+    if (!response.ok) {
+      setStatus('anki', response.error.message);
+      return;
+    }
+    await refreshProfiles();
+    setStatus('anki', 'Deck saved');
+    toast('Deck saved');
+  }
+
+  async function saveSync(patch: Partial<ProfileSyncConfig>): Promise<void> {
+    if (!activeProfile) {
+      return;
+    }
+    const next = { ...syncConfig, ...patch };
+    syncConfig = next;
+    const response = await send('PutProfile', {
+      id: activeProfile.id,
+      targetLang: activeProfile.targetLang,
+      nativeLang: activeProfile.nativeLang,
+      ankiDeck: activeProfile.ankiDeck,
+      sync: next,
+    });
+    if (!response.ok) {
+      setStatus('anki', response.error.message);
+      return;
+    }
+    await refreshProfiles();
+    setStatus('anki', 'Sync settings saved');
+    toast('Sync settings saved');
+  }
+
+  async function syncNow(): Promise<void> {
+    if (!activeProfile) {
+      return;
+    }
+    setBusy('anki', true);
+    const response = await send('SyncAnki', { profileId: activeProfile.id });
+    setBusy('anki', false);
+    if (!response.ok) {
+      setStatus('anki', response.error.message);
+      return;
+    }
+    await refreshProfiles();
+    const summary: AnkiSyncSummary = response.value;
+    setStatus(
+      'anki',
+      `Synced: ${summary.pulled} pulled, ${summary.pushed} pushed, ${summary.updated} updated,`
+        + ` ${summary.conflicts} conflicts, ${summary.orphans} orphaned`,
+    );
+  }
+
+  function formatSyncTime(value: string | null | undefined): string {
+    if (!value) {
+      return 'never';
+    }
+    return new Date(value).toLocaleString();
+  }
+
+  async function testAnki(): Promise<void> {
+    setBusy('anki', true);
+    const start = performance.now();
+    const response = await send('AnkiStatus', {});
+    const ms = Math.max(1, Math.round(performance.now() - start));
+    setBusy('anki', false);
+    if (!response.ok) {
+      setStatus('anki', response.error.message);
+      return;
+    }
+    anki = response.value;
+    ankiPingMs = response.value.status === 'ok' ? ms : null;
+  }
+
+  async function createNoteModel(): Promise<void> {
+    setBusy('anki', true);
+    const response = await send('CreateAnkiNoteModel', {});
+    setBusy('anki', false);
+    if (!response.ok) {
+      setStatus('anki', response.error.message);
+      return;
+    }
+    setStatus('anki', 'Note type created');
+    toast('Note type created');
+    await testAnki();
+  }
+
+  // ------------------------------------------------------------ highlights
 
   function onSavedColor(event: Event): void {
     const hex = (event.currentTarget as HTMLInputElement).value;
@@ -573,663 +637,750 @@
       'highlights',
     );
   }
+
+  // ------------------------------------------------------------ data
+
+  function openDashboard(): void {
+    window.open(extensionApi().runtime.getURL('dashboard.html'), '_blank');
+  }
+
+  $effect(() => {
+    // The pill instance is drawn once per result; nothing else to do.
+    return () => {
+      if (testPill?.tone === 'warn') {
+        testPill = null;
+      }
+    };
+  });
 </script>
 
-<main class="mx-auto max-w-3xl px-6 py-10">
-  <header class="mb-6">
-    <h1 class="text-2xl font-semibold tracking-tight">Wordhord settings</h1>
-    <p class="text-[13px] text-[var(--glass-text-muted)]">
-      Local-first. Nothing leaves this device unless you configure a provider and ask for a
-      translation.
-    </p>
+<svelte:head>
+  <title>Wordhord — settings</title>
+</svelte:head>
+
+<datalist id="language-options">
+  {#each LANGUAGE_OPTIONS as language (language.code)}
+    <option value={language.code}>{language.label}</option>
+  {/each}
+</datalist>
+<datalist id="anki-decks">
+  {#each anki.decks ?? [] as deck (deck)}
+    <option value={deck}></option>
+  {/each}
+</datalist>
+
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark">W</span>
+      <span>Wordhord</span>
+      <span class="sub">settings</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="topbar-actions">
+      <ThemeToggle />
+    </div>
   </header>
 
-  <nav
-    aria-label="Settings sections"
-    class="sticky top-0 z-20 -mx-6 mb-6 flex flex-wrap items-center gap-1 border-y border-[var(--glass-border)] bg-[var(--glass-bg)] px-6 py-2 text-[12px] backdrop-blur"
-  >
-    <span class="glass-mono mr-auto text-[11px] text-[var(--glass-text-muted)]">
-      {activeProfileLabel}
-    </span>
-    <a
-      class="glass-focus rounded-md px-2 py-1 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
-      href="#profiles"
-    >
-      Profiles
-    </a>
-    <a
-      class="glass-focus rounded-md px-2 py-1 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
-      href="#translation"
-    >
-      Translation
-    </a>
-    <a
-      class="glass-focus rounded-md px-2 py-1 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
-      href="#anki"
-    >
-      Anki
-    </a>
-    <a
-      class="glass-focus rounded-md px-2 py-1 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
-      href="#highlights"
-    >
-      Highlights
-    </a>
-    <a
-      class="glass-focus rounded-md px-2 py-1 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
-      href="#speech"
-    >
-      Speech
-    </a>
-    <a
-      class="glass-focus rounded-md px-2 py-1 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
-      href="#data"
-    >
-      Data
-    </a>
-  </nav>
-
-  <datalist id="language-options">
-    {#each LANGUAGE_OPTIONS as language (language.code)}
-      <option value={language.code}>{language.label}</option>
-    {/each}
-  </datalist>
-  <datalist id="anki-decks">
-    {#each anki.decks ?? [] as deck (deck)}
-      <option value={deck}></option>
-    {/each}
-  </datalist>
-
   {#if globalError}
-    <p
-      class="mb-4 rounded-lg bg-rose-500/10 px-3 py-2 text-[13px] text-rose-600 dark:text-rose-300"
-    >
-      {globalError}
-    </p>
+    <p class="pill err mb-4" role="alert"><span class="dot"></span>{globalError}</p>
   {/if}
 
   {#if loading}
-    <p class="glass-mono text-[13px]">loading…</p>
+    <div class="card pad">
+      <p class="mono text-[13px] text-[var(--fg-muted)]">loading…</p>
+    </div>
   {:else}
-    <section id="profiles" class="glass-surface mb-6 scroll-mt-24 p-4">
-      <h2 class="mb-1 text-[15px] font-semibold">Language profiles</h2>
-      <p class="mb-3 text-[11px] text-[var(--glass-text-muted)]">
-        Each profile pairs one language you are learning with your native language and an Anki deck.
-        The active profile drives scanning, review and sync.
-      </p>
-      <ul class="mb-4 space-y-2">
-        {#each profiles as profile (profile.id)}
-          <li
-            class="flex items-center justify-between gap-2 rounded-lg border border-[var(--glass-border)] px-3 py-2"
-          >
-            <div>
-              <p class="text-[13px] font-medium">
-                {profile.targetLang.toUpperCase()} → {profile.nativeLang.toUpperCase()}
-                {#if profile.active}
-                  <span
-                    class="glass-mono ml-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300"
+    <div class="settings-body">
+      <aside class="card sidenav" aria-label="Settings sections">
+        {#each ['Configuration', 'Your data'] as group (group)}
+          <div class="group-label">{group}</div>
+          {#each NAV.filter((entry) => entry.group === group) as entry (entry.id)}
+            <button
+              type="button"
+              class:active={panel === entry.id}
+              aria-current={panel === entry.id ? 'page' : undefined}
+              onclick={() => (panel = entry.id)}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d={entry.icon}></path>
+              </svg>
+              {entry.label}
+            </button>
+          {/each}
+        {/each}
+        <div class="foot">
+          <p>
+            <strong>Local-first.</strong>
+            Nothing leaves this device.
+          </p>
+          <p class="mono">wordhord {version}</p>
+        </div>
+      </aside>
+
+      <main class="min-w-0">
+        <!-- ================================================== Profiles -->
+        <section class="panel" class:active={panel === 'profiles'} aria-label="Profiles"
+          data-panel="profiles"
+        >
+          <div class="section-head">
+            <h2>Profiles</h2>
+            <span class="hint">one learning language, one native language, one Anki deck</span>
+          </div>
+
+          {#if profiles.length === 0}
+            <div class="card pad">
+              <p class="text-[13px] text-[var(--fg-muted)]">
+                No profiles yet — add your first language to start scanning pages.
+              </p>
+            </div>
+          {:else}
+            {#each profiles as profile (profile.id)}
+              <div
+                class="profile-row"
+                class:active={profile.active}
+              >
+                <span class="flag">{profile.targetLang.slice(0, 2).toUpperCase()}</span>
+                <div class="meta">
+                  <p class="langs">
+                    {languageLabel(profile.targetLang)} → {languageLabel(profile.nativeLang)}
+                    {#if profile.active}
+                      <span class="pill accent"><span class="dot"></span>active</span>
+                    {/if}
+                  </p>
+                  <p class="deck">
+                    {profile.ankiDeck}
+                    {#if counts[profile.id] !== undefined}
+                      · {counts[profile.id]}
+                      {counts[profile.id] === 1 ? 'word' : 'words'}
+                    {/if}
+                  </p>
+                </div>
+                <div class="flex items-center gap-2">
+                  {#if !profile.active}
+                    <HairlineButton
+                      variant="ghost"
+                      size="sm"
+                      onclick={() => activateProfile(profile.id)}
+                    >
+                      Activate
+                    </HairlineButton>
+                  {/if}
+                  <HairlineButton size="sm" onclick={() => openEditProfile(profile)}>
+                    Edit
+                  </HairlineButton>
+                </div>
+              </div>
+            {/each}
+          {/if}
+
+          <HairlineButton variant="primary" class="mt-3" onclick={openAddProfile}>
+            Add language
+          </HairlineButton>
+        </section>
+
+        <!-- ================================================== Translation -->
+        <section
+          class="panel"
+          class:active={panel === 'translation'}
+          aria-label="Translation"
+          data-panel="translation"
+        >
+          <div class="section-head">
+            <h2>Translation</h2>
+            <span class="pill mono">{translationSummary}</span>
+          </div>
+
+          <div class="pick-grid">
+            <PickCard
+              selected={settings.builtinTranslatorEnabled}
+              title="Browser built-in"
+              description="Chrome's on-device translator. No setup, no key — works whenever the browser supports the pair."
+              onselect={() =>
+                saveSettings(
+                  { builtinTranslatorEnabled: !settings.builtinTranslatorEnabled },
+                  'byok',
+                )}
+            >
+              <span class="pill mono">free</span>
+              <span class="pill mono">on-device</span>
+            </PickCard>
+            <PickCard
+              selected={byokSelected}
+              title="Bring your own key"
+              description="Any OpenAI-compatible chat endpoint. Dictionary-style senses from a model you choose."
+              onselect={() => {
+                byokRevealed = true;
+              }}
+            >
+              <span class="pill mono">senses + POS</span>
+              <span class="pill mono">key stays local</span>
+            </PickCard>
+          </div>
+
+          {#if byokSelected}
+            <div class="card pad mt-4">
+              <h3 class="text-[14px] font-bold">Provider</h3>
+              <p class="mt-1 text-[11.5px] text-[var(--fg-faint)]">
+                OpenAI, DeepSeek, Groq, OpenRouter or any OpenAI-compatible endpoint.
+              </p>
+
+              <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <GlassSelect
+                  label="Provider"
+                  value={byokPreset}
+                  options={presetOptions}
+                  onchange={onPresetChange}
+                />
+
+                {#if byokPreset === 'custom'}
+                  <GlassInput label="Provider name" bind:value={byokLabel} />
+                  <GlassInput
+                    label="Base URL"
+                    mono
+                    bind:value={byokBaseUrl}
+                    placeholder="https://api.example.com/v1"
+                  />
+                  {#if byokErrors.baseUrl}
+                    <p class="text-[11.5px] text-[var(--danger)] sm:col-span-2">
+                      {byokErrors.baseUrl}
+                    </p>
+                  {/if}
+                {:else}
+                  <div class="sm:col-span-2">
+                    <p class="field-label">Endpoint</p>
+                    <p class="mono truncate rounded-lg bg-[var(--glass-inset)] px-3 py-2 text-[12px]">
+                      {byokBaseUrl}
+                    </p>
+                  </div>
+                {/if}
+
+                <div class="sm:col-span-2">
+                  <label class="field">
+                    <span>Model</span>
+                    <div class="flex gap-2">
+                      <input
+                        class="input mono glass-focus"
+                        list="byok-models"
+                        bind:value={byokModel}
+                        placeholder="pick from the provider's list"
+                      />
+                      <HairlineButton
+                        size="sm"
+                        class="shrink-0"
+                        disabled={busy.models === true}
+                        onclick={() => void loadModels()}
+                      >
+                        {busy.models
+                          ? 'Loading…'
+                          : byokModelSuggestions.length > 0
+                            ? 'Refresh'
+                            : 'Load models'}
+                      </HairlineButton>
+                    </div>
+                    <datalist id="byok-models">
+                      {#each byokModelSuggestions as modelId (modelId)}
+                        <option value={modelId}></option>
+                      {/each}
+                    </datalist>
+                    <span class="text-[10.5px] text-[var(--fg-faint)]">
+                      Fetched from the provider's <span class="mono">/models</span> with your key —
+                      nothing is hardcoded.
+                    </span>
+                    {#if !byokModelIsKnown}
+                      <span class="block text-[11.5px] text-[var(--warn)]">
+                        “{byokModel}” is not in the provider's list — pick one from the list.
+                      </span>
+                    {/if}
+                    {#if byokErrors.model}
+                      <span class="block text-[11.5px] text-[var(--danger)]">
+                        {byokErrors.model}
+                      </span>
+                    {/if}
+                  </label>
+                </div>
+
+                <div class="sm:col-span-2">
+                  <label class="field">
+                    <span>API key</span>
+                    <div class="flex gap-2">
+                      {#if keyField.editing}
+                        <input
+                          class="input mono glass-focus"
+                          type={revealKey ? 'text' : 'password'}
+                          autocomplete="off"
+                          value={keyField.draft}
+                          placeholder="paste key"
+                          oninput={(event) =>
+                            (keyField = updateApiKeyDraft(
+                              keyField,
+                              (event.currentTarget as HTMLInputElement).value,
+                            ))}
+                        />
+                        <HairlineButton
+                          size="sm"
+                          class="shrink-0"
+                          ariaLabel={revealKey ? 'Hide the key' : 'Show the key'}
+                          onclick={() => (revealKey = !revealKey)}
+                        >
+                          {revealKey ? 'Hide' : 'Show'}
+                        </HairlineButton>
+                        <HairlineButton size="sm" class="shrink-0" onclick={cancelKeyEdit}>
+                          Cancel
+                        </HairlineButton>
+                      {:else}
+                        <input
+                          class="input mono glass-focus"
+                          readonly
+                          value={apiKeyDisplayValue(keyField)}
+                          placeholder="not configured"
+                        />
+                        <HairlineButton size="sm" class="shrink-0" onclick={startKeyEdit}>
+                          {keyField.hasSavedKey ? 'Replace' : 'Add'}
+                        </HairlineButton>
+                      {/if}
+                    </div>
+                    {#if byokErrors.apiKey}
+                      <span class="text-[11.5px] text-[var(--danger)]">{byokErrors.apiKey}</span>
+                    {/if}
+                  </label>
+                  <p class="mono mt-2 text-[10.5px] text-[var(--fg-faint)]">
+                    stored only in this browser's local storage, sent only to the provider you
+                    configure, and never included in exports
+                  </p>
+                </div>
+              </div>
+
+              <div class="mt-4 flex flex-wrap items-center gap-2">
+                <HairlineButton variant="primary" onclick={saveByok}>Save provider
+                </HairlineButton>
+                <HairlineButton disabled={busy.byok === true} onclick={testByok}>
+                  Test connection
+                </HairlineButton>
+                {#if testPill}
+                  <span class="pill {testPill.tone === 'warn'
+                    ? 'warn'
+                    : testPill.tone === 'err'
+                      ? 'err'
+                      : 'ok'} mono"
                   >
-                    active
+                    <span class="dot"></span>{testPill.label}
                   </span>
                 {/if}
-              </p>
-              <p class="glass-mono text-[11px] text-[var(--glass-text-muted)]">
-                {profile.ankiDeck}
-              </p>
-            </div>
-            <div class="flex items-center gap-1">
-              {#if pendingDeleteId === profile.id}
-                <span class="text-[11px] text-[var(--glass-text-muted)]">Delete this profile?</span>
-                <button
-                  type="button"
-                  class="glass-focus rounded-md bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white"
-                  onclick={() => removeProfile(profile.id)}
-                >
-                  Delete
-                </button>
-                <button
-                  type="button"
-                  class="glass-focus rounded-md border border-[var(--glass-border)] px-2 py-1 text-[11px]"
-                  onclick={() => (pendingDeleteId = null)}
-                >
-                  Cancel
-                </button>
-              {:else}
-                {#if !profile.active}
-                  <button
-                    type="button"
-                    class="glass-focus rounded-md border border-[var(--glass-border)] px-2 py-1 text-[11px]"
-                    onclick={() => activateProfile(profile.id)}
-                  >
-                    Activate
-                  </button>
-                {/if}
-                <button
-                  type="button"
-                  class="glass-focus rounded-md px-2 py-1 text-[11px] text-rose-600 hover:bg-rose-500/10"
-                  onclick={() => (pendingDeleteId = profile.id)}
-                >
-                  Delete
-                </button>
+              </div>
+              {#if status.byok}
+                <p class="mt-2 text-[11.5px] text-[var(--fg-muted)]">{status.byok}</p>
               {/if}
             </div>
-          </li>
-        {:else}
-          <li class="text-[12px] text-[var(--glass-text-muted)]">
-            No profiles yet — create your first one below.
-          </li>
-        {/each}
-      </ul>
-
-      <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <label class="text-[11px] text-[var(--glass-text-muted)]">
-          Learning
-          <input
-            class="glass-focus mt-1 w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-            list="language-options"
-            bind:value={profileForm.targetLang}
-            placeholder="es"
-          />
-          {#if profileErrors.targetLang}
-            <span class="text-[11px] text-rose-600">{profileErrors.targetLang}</span>
           {/if}
-        </label>
-        <label class="text-[11px] text-[var(--glass-text-muted)]">
-          Native
-          <input
-            class="glass-focus mt-1 w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-            list="language-options"
-            bind:value={profileForm.nativeLang}
-            placeholder="en"
-          />
-          {#if profileErrors.nativeLang}
-            <span class="text-[11px] text-rose-600">{profileErrors.nativeLang}</span>
-          {/if}
-        </label>
-        <label class="text-[11px] text-[var(--glass-text-muted)]">
-          Anki deck
-          <input
-            class="glass-focus mt-1 w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-            list="anki-decks"
-            bind:value={profileForm.ankiDeck}
-            placeholder="LanguageImmersion::es"
-          />
-          {#if profileErrors.ankiDeck}
-            <span class="text-[11px] text-rose-600">{profileErrors.ankiDeck}</span>
-          {/if}
-        </label>
-      </div>
-      <div class="mt-3 flex items-center gap-2">
-        <button
-          type="button"
-          class="glass-focus rounded-lg bg-emerald-600 px-3 py-1.5 text-[12px] font-semibold text-white"
-          onclick={createProfile}
-        >
-          Create profile
-        </button>
-        <span class="text-[11px] text-[var(--glass-text-muted)]">{status.profiles ?? ''}</span>
-      </div>
-    </section>
 
-    <section id="translation" class="glass-surface mb-6 scroll-mt-24 p-4">
-      <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-[15px] font-semibold">Translation</h2>
-        <span
-          class="glass-mono rounded-full border border-[var(--glass-border)] px-2 py-0.5 text-[10px] text-[var(--glass-text-muted)]"
-        >
-          {translationSummary}
-        </span>
-      </div>
-      <p class="mb-3 text-[11px] text-[var(--glass-text-muted)]">
-        The browser translator works with no setup. Add a key when you want dictionary-style senses
-        from a model you choose.
-      </p>
-
-      <label class="mb-3 flex items-center gap-2 text-[13px]">
-        <input
-          type="checkbox"
-          checked={settings.builtinTranslatorEnabled}
-          onchange={(event) =>
-            saveSettings(
-              { builtinTranslatorEnabled: (event.currentTarget as HTMLInputElement).checked },
-              'byok',
-            )}
-        />
-        Use the browser's built-in translator when available
-      </label>
-
-      <div class="rounded-lg border border-[var(--glass-border)] p-3">
-        <h3 class="mb-1 text-[13px] font-medium">Bring your own key</h3>
-        <p class="mb-3 text-[11px] text-[var(--glass-text-muted)]">
-          OpenAI, DeepSeek, Groq, OpenRouter or any OpenAI-compatible endpoint. The key is stored
-          locally in this browser profile and only sent to the provider you configure.
-        </p>
-
-        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <label class="text-[11px] text-[var(--glass-text-muted)]">
-            Provider
-            <select
-              class="glass-focus mt-1 w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-              value={byokPreset}
-              onchange={onPresetChange}
-            >
-              {#each BYOK_PRESETS as preset (preset.id)}
-                <option value={preset.id}>{preset.label}</option>
-              {/each}
-            </select>
-          </label>
-
-          {#if byokPreset === 'custom'}
-            <label class="text-[11px] text-[var(--glass-text-muted)]">
-              Provider name
-              <input
-                class="glass-focus mt-1 w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-                bind:value={byokLabel}
-              />
-              {#if byokErrors.label}<span class="text-[11px] text-rose-600">
-                  {byokErrors.label}
-                </span>{/if}
-            </label>
-
-            <label class="text-[11px] text-[var(--glass-text-muted)]">
-              Base URL
-              <input
-                class="glass-focus mt-1 w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-                bind:value={byokBaseUrl}
-                placeholder="https://api.example.com/v1"
-              />
-              {#if byokErrors.baseUrl}<span class="text-[11px] text-rose-600">
-                  {byokErrors.baseUrl}
-                </span>{/if}
-            </label>
-          {:else}
-            <div class="text-[11px] text-[var(--glass-text-muted)] sm:col-span-2">
-              Endpoint
-              <p
-                class="glass-mono mt-1 truncate rounded-md border border-[var(--glass-border)] px-2 py-1 text-[12px]"
-              >
-                {byokBaseUrl}
-              </p>
+          <div class="card pad mt-4">
+            <div class="section-head">
+              <h2 class="text-[14px]">How a word gets translated</h2>
+              <span class="hint">the fallback chain, first answer wins</span>
             </div>
-          {/if}
-
-          <label class="text-[11px] text-[var(--glass-text-muted)] sm:col-span-2">
-            Model
-            <div class="mt-1 flex gap-1">
-              <input
-                class="glass-focus w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-                list="byok-models"
-                bind:value={byokModel}
-                placeholder="Choose or type a model id"
-              />
-              <button
-                type="button"
-                class="glass-focus shrink-0 rounded-md border border-[var(--glass-border)] px-2 text-[11px]"
-                disabled={busy.models === true}
-                onclick={() => void loadModels()}
-              >
-                {busy.models
-                  ? 'Loading…'
-                  : byokModelSuggestions.length > 0
-                    ? 'Refresh'
-                    : 'Load models'}
-              </button>
-            </div>
-            <datalist id="byok-models">
-              {#each byokModelSuggestions as modelId (modelId)}
-                <option value={modelId}></option>
-              {/each}
-            </datalist>
-            <span class="mt-1 block text-[10px] text-[var(--glass-text-muted)]">
-              The list is fetched from the provider's <span class="glass-mono">/models</span>
-              with your key — nothing is hardcoded. Load it once, then pick.
-            </span>
-            {#if !byokModelIsKnown}
-              <span class="block text-[11px] text-amber-600">
-                “{byokModel}” is not in the provider's list — pick one from the list.
+            <div class="kv">
+              <span class="k"><span class="mono mr-2 text-[var(--fg-faint)]">1</span>BYOK provider
               </span>
-            {/if}
-            {#if byokErrors.model}<span class="text-[11px] text-rose-600">
-                {byokErrors.model}
-              </span>{/if}
-            {#if byokErrors.baseUrl}<span class="block text-[11px] text-rose-600">
-                {byokErrors.baseUrl}
-              </span>{/if}
-          </label>
-
-          <label class="text-[11px] text-[var(--glass-text-muted)] sm:col-span-2">
-            API key
-            <div class="mt-1 flex gap-1">
-              {#if keyField.editing}
-                <input
-                  class="glass-focus w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-                  type={revealKey ? 'text' : 'password'}
-                  autocomplete="off"
-                  value={keyField.draft}
-                  placeholder="paste key"
-                  oninput={(event) =>
-                    (keyField = updateApiKeyDraft(
-                      keyField,
-                      (event.currentTarget as HTMLInputElement).value,
-                    ))}
-                />
-                <button
-                  type="button"
-                  class="glass-focus rounded-md border border-[var(--glass-border)] px-2 text-[11px]"
-                  aria-pressed={revealKey}
-                  onclick={() => (revealKey = !revealKey)}
-                >
-                  {revealKey ? 'Hide' : 'Show'}
-                </button>
-                <button
-                  type="button"
-                  class="glass-focus rounded-md border border-[var(--glass-border)] px-2 text-[11px]"
-                  onclick={cancelKeyEdit}
-                >
-                  Cancel
-                </button>
-              {:else}
-                <input
-                  class="glass-focus w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-                  readonly
-                  value={apiKeyDisplayValue(keyField)}
-                  placeholder="not configured"
-                />
-                <button
-                  type="button"
-                  class="glass-focus rounded-md border border-[var(--glass-border)] px-2 text-[11px]"
-                  onclick={startKeyEdit}
-                >
-                  {keyField.hasSavedKey ? 'Replace' : 'Add'}
-                </button>
-              {/if}
+              <span class="v mono">
+                {savedByok ? `${savedByok.label} · ${savedByok.model}` : 'not configured'}
+              </span>
             </div>
-            {#if byokErrors.apiKey}<span class="text-[11px] text-rose-600">
-                {byokErrors.apiKey}
-              </span>{/if}
-          </label>
-        </div>
-
-        <div class="mt-3 flex items-center gap-2">
-          <button
-            type="button"
-            class="glass-focus rounded-lg bg-emerald-600 px-3 py-1.5 text-[12px] font-semibold text-white"
-            onclick={saveByok}
-          >
-            Save provider
-          </button>
-          <button
-            type="button"
-            class="glass-focus rounded-lg border border-[var(--glass-border)] px-3 py-1.5 text-[12px]"
-            disabled={busy.byok === true}
-            onclick={testByok}
-          >
-            Test connection
-          </button>
-          <span class="text-[11px] text-[var(--glass-text-muted)]">{status.byok ?? ''}</span>
-        </div>
-      </div>
-    </section>
-
-    <section id="anki" class="glass-surface mb-6 scroll-mt-24 p-4">
-      <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-[15px] font-semibold">Anki</h2>
-        <span
-          class="glass-mono rounded-full border border-[var(--glass-border)] px-2 py-0.5 text-[10px] text-[var(--glass-text-muted)]"
-        >
-          {anki.status}
-        </span>
-      </div>
-      <p class="mb-3 text-[11px] text-[var(--glass-text-muted)]">
-        Desktop Anki must be open with AnkiConnect installed. Wordhord talks to it on
-        <span class="glass-mono">127.0.0.1:8765</span>. Deck fields suggest the decks Anki reports
-        after a successful connection test.
-      </p>
-      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label class="text-[11px] text-[var(--glass-text-muted)]">
-          Deck for the active profile
-          <div class="mt-1 flex gap-1">
-            <input
-              class="glass-focus w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-              list="anki-decks"
-              bind:value={deckDraft}
-              disabled={!activeProfile}
-            />
-            <button
-              type="button"
-              class="glass-focus rounded-md border border-[var(--glass-border)] px-2 text-[11px]"
-              onclick={saveDeck}
-              disabled={!activeProfile}
-            >
-              Save
-            </button>
+            <div class="kv">
+              <span class="k"><span class="mono mr-2 text-[var(--fg-faint)]">2</span>
+                Browser built-in</span>
+              <span class="v mono">{settings.builtinTranslatorEnabled ? 'available' : 'off'}
+              </span>
+            </div>
+            <div class="kv">
+              <span class="k"><span class="mono mr-2 text-[var(--fg-faint)]">3</span>
+                Offline dictionary</span>
+              <span class="v mono text-[var(--fg-faint)]">Phase 4 · not yet</span>
+            </div>
+            <div class="kv">
+              <span class="k"><span class="mono mr-2 text-[var(--fg-faint)]">4</span>
+                Open in Google Translate</span>
+              <span class="v mono">always offered</span>
+            </div>
           </div>
-        </label>
-        <div class="flex items-end gap-2">
-          <button
-            type="button"
-            class="glass-focus rounded-lg border border-[var(--glass-border)] px-3 py-1.5 text-[12px]"
-            disabled={busy.anki === true}
-            onclick={testAnki}
-          >
-            Test connection
-          </button>
-          {#if anki.status === 'ok' && !anki.noteModelPresent}
-            <button
-              type="button"
-              class="glass-focus rounded-lg bg-amber-500 px-3 py-1.5 text-[12px] font-semibold text-black"
-              disabled={busy.anki === true}
-              onclick={createNoteModel}
-            >
-              Create WordhordBasic note type
-            </button>
-          {/if}
-        </div>
-      </div>
+        </section>
 
-      <p class="mt-2 text-[11px] text-[var(--glass-text-muted)]">{status.anki ?? ''}</p>
-
-      <div class="mt-3 rounded-lg border border-[var(--glass-border)] p-3">
-        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-[13px] font-medium">Two-way sync</h3>
-          <span class="glass-mono text-[11px] text-[var(--glass-text-muted)]">
-            Last sync: {formatSyncTime(activeProfile?.lastSyncedAt)}
-          </span>
-        </div>
-        <div class="flex flex-col gap-2 text-[12px]">
-          <label class="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={syncConfig.pull}
-              disabled={!activeProfile}
-              onchange={(event) =>
-                saveSync({ pull: (event.currentTarget as HTMLInputElement).checked })}
-            />
-            Pull notes and review state from Anki
-          </label>
-          <label class="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={syncConfig.pushGrades}
-              disabled={!activeProfile}
-              onchange={(event) =>
-                saveSync({ pushGrades: (event.currentTarget as HTMLInputElement).checked })}
-            />
-            Push Wordhord content and review metadata to Anki
-          </label>
-          <label class="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={syncConfig.adoptSchedule}
-              disabled={!activeProfile}
-              onchange={(event) =>
-                saveSync({ adoptSchedule: (event.currentTarget as HTMLInputElement).checked })}
-            />
-            Let Wordhord's schedule overwrite Anki's due and interval
-          </label>
-        </div>
-        <p class="mt-2 text-[11px] text-[var(--glass-text-muted)]">
-          By default Anki keeps ownership of its own intervals: Wordhord updates note content and
-          never invents review timestamps. The last option is the only path that changes Anki's
-          scheduler, and it asks for this explicit consent.
-        </p>
-        <div class="mt-2 flex items-center gap-2">
-          <button
-            type="button"
-            class="glass-focus rounded-lg bg-emerald-600 px-3 py-1.5 text-[12px] font-semibold text-white"
-            disabled={busy.anki === true || !activeProfile}
-            onclick={syncNow}
-          >
-            {busy.anki ? 'Syncing…' : 'Sync now'}
-          </button>
-        </div>
-      </div>
-
-      {#if anki.status === 'cors'}
-        <div class="mt-3 rounded-lg bg-amber-500/10 p-3">
-          <p class="mb-1 text-[12px] font-medium">Anki is blocking the extension</p>
-          <p class="mb-2 text-[11px] text-[var(--glass-text-muted)]">
-            Add this origin to AnkiConnect's <code>webCorsOriginList</code>, then restart Anki.
-          </p>
-          <pre class="glass-mono overflow-auto rounded-md bg-black/10 p-2 text-[11px]">{corsSnippet(
-              ankiConnectOrigin,
-            )}</pre>
-          <button
-            type="button"
-            class="glass-focus mt-2 rounded-md border border-[var(--glass-border)] px-2 py-1 text-[11px]"
-            onclick={() => copy(corsSnippet(ankiConnectOrigin), 'anki')}
-          >
-            Copy snippet
-          </button>
-        </div>
-      {/if}
-
-      {#if anki.status === 'ok' && !anki.noteModelPresent}
-        <div class="mt-3 rounded-lg bg-amber-500/10 p-3">
-          <p class="mb-1 text-[12px] font-medium">The WordhordBasic note type is missing</p>
-          <p class="mb-2 text-[11px] text-[var(--glass-text-muted)]">
-            Create it with the button above, or paste this into AnkiConnect yourself.
-          </p>
-          <pre
-            class="glass-mono overflow-auto rounded-md bg-black/10 p-2 text-[11px]">{createModelSnippet()}</pre>
-          <button
-            type="button"
-            class="glass-focus mt-2 rounded-md border border-[var(--glass-border)] px-2 py-1 text-[11px]"
-            onclick={() => copy(createModelSnippet(), 'anki')}
-          >
-            Copy JSON
-          </button>
-        </div>
-      {/if}
-    </section>
-
-    <section id="highlights" class="glass-surface mb-6 scroll-mt-24 p-4">
-      <h2 class="mb-1 text-[15px] font-semibold">Highlights</h2>
-      <p class="mb-3 text-[11px] text-[var(--glass-text-muted)]">
-        Translucent colors keep the page readable while marking saved and due words.
-      </p>
-      <label class="mb-3 flex items-center gap-2 text-[13px]">
-        <input
-          type="checkbox"
-          checked={settings.highlight.enabled}
-          onchange={(event) =>
-            saveSettings(
-              {
-                highlight: {
-                  ...settings.highlight,
-                  enabled: (event.currentTarget as HTMLInputElement).checked,
-                },
-              },
-              'highlights',
-            )}
-        />
-        Highlight saved words on pages
-      </label>
-
-      <div class="flex flex-wrap items-center gap-4">
-        <label class="flex items-center gap-2 text-[11px] text-[var(--glass-text-muted)]">
-          Saved (not due)
-          <input
-            type="color"
-            class="h-7 w-10 rounded border border-[var(--glass-border)] bg-transparent"
-            value={savedHex}
-            onchange={onSavedColor}
-          />
-        </label>
-        <label class="flex items-center gap-2 text-[11px] text-[var(--glass-text-muted)]">
-          Due for review
-          <input
-            type="color"
-            class="h-7 w-10 rounded border border-[var(--glass-border)] bg-transparent"
-            value={dueHex}
-            onchange={onDueColor}
-          />
-        </label>
-        <span class="text-[11px] text-[var(--glass-text-muted)]">{status.highlights ?? ''}</span>
-      </div>
-    </section>
-
-    <TtsSettings />
-
-    <section id="data" class="glass-surface scroll-mt-24 p-4">
-      <h2 class="mb-1 text-[15px] font-semibold">Data</h2>
-      <p class="mb-3 text-[11px] text-[var(--glass-text-muted)]">
-        Back up before big changes. Importing replaces everything currently stored; the export file
-        includes your cards, profiles and settings minus API keys.
-      </p>
-      <div class="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          class="glass-focus rounded-lg border border-[var(--glass-border)] px-3 py-1.5 text-[12px]"
-          disabled={busy.data === true}
-          onclick={exportData}
-        >
-          Export all data (JSON)
-        </button>
-
-        <label
-          class="glass-focus cursor-pointer rounded-lg border border-[var(--glass-border)] px-3 py-1.5 text-[12px]"
-        >
-          Choose import file
-          <input
-            type="file"
-            accept="application/json,.json"
-            class="hidden"
-            onchange={readImportFile}
-          />
-        </label>
-        <span class="text-[11px] text-[var(--glass-text-muted)]">{status.data ?? ''}</span>
-      </div>
-
-      {#if importError}
-        <p class="mt-2 text-[11px] text-rose-600">{importError}</p>
-      {/if}
-
-      {#if importPreview}
-        <div class="mt-3 rounded-lg bg-amber-500/10 p-3">
-          <p class="mb-2 text-[12px]">
-            Import {importPreview.cards.length} cards and {importPreview.profiles.length} profiles? This
-            replaces everything currently stored.
-          </p>
-          <div class="flex gap-2">
-            <button
-              type="button"
-              class="glass-focus rounded-md bg-rose-600 px-3 py-1.5 text-[12px] font-semibold text-white"
-              disabled={busy.data === true}
-              onclick={confirmImport}
-            >
-              Replace my data
-            </button>
-            <button
-              type="button"
-              class="glass-focus rounded-md border border-[var(--glass-border)] px-3 py-1.5 text-[12px]"
-              onclick={() => (importPreview = null)}
-            >
-              Cancel
-            </button>
+        <!-- ================================================== Anki -->
+        <section class="panel" class:active={panel === 'anki'} aria-label="Anki" data-panel="anki">
+          <div class="section-head">
+            <h2>Anki</h2>
+            <span class="hint">desktop Anki with AnkiConnect on
+              <span class="mono">127.0.0.1:8765</span>
+            </span>
           </div>
-        </div>
-      {/if}
-    </section>
+
+          <div class="card pad">
+            <div class="flex flex-wrap items-center gap-3">
+              <span
+                class="pill {anki.status === 'ok'
+                  ? 'ok'
+                  : anki.status === 'cors'
+                    ? 'warn'
+                    : anki.status === 'down'
+                      ? 'err'
+                      : ''}"
+              >
+                <span class="dot"></span>{anki.status}
+              </span>
+              <span class="mono text-[11px] text-[var(--fg-muted)]">
+                {anki.status === 'ok'
+                  ? `${ankiPingMs ?? '—'} ms · ${anki.decks?.length ?? 0} decks · note type ${anki.noteModelPresent ? 'present' : 'missing'}`
+                  : 'Anki is unreachable from this browser'}
+              </span>
+              <span class="spacer"></span>
+              <HairlineButton
+                size="sm"
+                disabled={busy.anki === true}
+                onclick={testAnki}
+              >
+                Re-test
+              </HairlineButton>
+              {#if anki.status === 'ok' && !anki.noteModelPresent}
+                <HairlineButton
+                  size="sm"
+                  disabled={busy.anki === true}
+                  onclick={createNoteModel}
+                >
+                  Create note type
+                </HairlineButton>
+              {/if}
+              <HairlineButton
+                variant="primary"
+                size="sm"
+                disabled={busy.anki === true || !activeProfile}
+                onclick={syncNow}
+              >
+                {busy.anki ? 'Syncing…' : 'Sync now'}
+              </HairlineButton>
+            </div>
+
+            <div class="kv mt-2">
+              <span class="k">Last sync</span>
+              <span class="v mono">{formatSyncTime(activeProfile?.lastSyncedAt)}</span>
+            </div>
+            <div class="kv">
+              <span class="k">Note type</span>
+              <span class="v mono">
+                {#if anki.status === 'ok' && anki.noteModelPresent}
+                  <span class="text-[var(--ok)]">WordhordBasic present</span>
+                {:else if anki.status === 'ok'}
+                  <span class="text-[var(--danger)]">WordhordBasic missing</span>
+                {:else}
+                  check after connecting
+                {/if}
+              </span>
+            </div>
+            <div class="kv">
+              <span class="k">Deck for {activeProfile
+                ? `${languageLabel(activeProfile.targetLang)}`
+                : 'this profile'}</span>
+              <span class="v flex items-center justify-end gap-2">
+                <input
+                  class="input glass-focus w-44"
+                  list="anki-decks"
+                  bind:value={deckDraft}
+                  disabled={!activeProfile}
+                />
+                <HairlineButton size="sm" disabled={!activeProfile} onclick={saveDeck}>
+                  Save
+                </HairlineButton>
+              </span>
+            </div>
+            {#if status.anki}
+              <p class="mt-2 text-[11.5px] text-[var(--fg-muted)]">{status.anki}</p>
+            {/if}
+          </div>
+
+          <div class="card pad mt-4">
+            <div class="section-head">
+              <h2 class="text-[14px]">Two-way sync</h2>
+              <span class="hint">who owns what in Anki</span>
+            </div>
+            <SettingRow
+              title="Pull reviews"
+              description="Anki notes tagged wordhord are linked or created as cards. When Anki reviewed a note
+                more recently, its FSRS state is adopted — latest review wins, ties go to Anki."
+            >
+              <ToggleSwitch
+                checked={syncConfig.pull}
+                disabled={!activeProfile}
+                ariaLabel="Pull notes and review state from Anki"
+                onchange={(checked) => void saveSync({ pull: checked })}
+              />
+            </SettingRow>
+            <SettingRow
+              title="Push grades"
+              description="Content updates and review metadata are written into Anki notes — new cards go out
+                with addNotes, later saves update note fields. Wordhord never invents review timestamps."
+            >
+              <ToggleSwitch
+                checked={syncConfig.pushGrades}
+                disabled={!activeProfile}
+                ariaLabel="Push Wordhord content and review metadata to Anki"
+                onchange={(checked) => void saveSync({ pushGrades: checked })}
+              />
+            </SettingRow>
+            <SettingRow
+              title="Adopt Wordhord's schedule"
+              description="The only path that changes Anki's own scheduler: writes Wordhord's due date and
+                interval through setSpecificValueOfCard. Off by default — Anki keeps its intervals."
+            >
+              <ToggleSwitch
+                checked={syncConfig.adoptSchedule}
+                disabled={!activeProfile}
+                ariaLabel="Let Wordhord's schedule overwrite Anki's due and interval"
+                onchange={(checked) => void saveSync({ adoptSchedule: checked })}
+              />
+            </SettingRow>
+          </div>
+
+          <details class="card pad mt-4">
+            <summary class="cursor-pointer text-[13.5px] font-semibold glass-focus">
+              Connection trouble?
+            </summary>
+            <p class="mt-2 text-[12px] text-[var(--fg-muted)]">
+              Anki desktop must be running, with AnkiConnect installed. If Anki is up but the
+              status says
+              <span class="mono">cors</span>, add this origin to AnkiConnect's
+              <span class="mono">webCorsOriginList</span>
+              and restart Anki.
+            </p>
+            <div class="mt-2">
+              <Snippet code={corsSnippet(ankiConnectOrigin)} />
+            </div>
+            {#if anki.status === 'ok' && !anki.noteModelPresent}
+              <p class="mt-3 text-[12px] text-[var(--fg-muted)]">
+                The WordhordBasic note type is still missing — create it above, or paste this into
+                AnkiConnect yourself.
+              </p>
+              <div class="mt-2">
+                <Snippet code={createModelSnippet()} />
+              </div>
+            {/if}
+          </details>
+        </section>
+
+        <!-- ================================================== Highlights -->
+        <section
+          class="panel"
+          class:active={panel === 'highlights'}
+          aria-label="Highlights"
+          data-panel="highlights"
+        >
+          <div class="section-head">
+            <h2>Highlights</h2>
+            <span class="hint">what saved and due words look like on a page</span>
+          </div>
+
+          <div class="card pad">
+            <p class="hl-preview">
+              El informe era
+              <span
+                class="hl-saved"
+                style="background: {settings.highlight.savedColor};">sorprendente</span>, pero
+              <span
+                class="hl-due"
+                style="background: {settings.highlight.dueColor};">correr</span>
+              cada mañana sigue costando.
+            </p>
+            <p class="mt-2 text-[11px] text-[var(--fg-faint)]">
+              Live preview — the same rgba values the content script paints with
+              <span class="mono">::highlight()</span>.
+            </p>
+
+            <div class="swatch-row">
+              <label class="swatch">
+                <input
+                  class="swatch-input"
+                  type="color"
+                  value={savedHex}
+                  aria-label="Saved word highlight color"
+                  disabled={!settings.highlight.enabled}
+                  onchange={onSavedColor}
+                />
+                <span class="min-w-0">
+                  <span class="block text-[12px] font-semibold">Saved words</span>
+                  <span class="mono block truncate text-[10.5px] text-[var(--fg-faint)]">
+                    {settings.highlight.savedColor}
+                  </span>
+                </span>
+              </label>
+              <label class="swatch">
+                <input
+                  class="swatch-input"
+                  type="color"
+                  value={dueHex}
+                  aria-label="Due word highlight color"
+                  disabled={!settings.highlight.enabled}
+                  onchange={onDueColor}
+                />
+                <span class="min-w-0">
+                  <span class="block text-[12px] font-semibold">Due words</span>
+                  <span class="mono block truncate text-[10.5px] text-[var(--fg-faint)]">
+                    {settings.highlight.dueColor}
+                  </span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="card pad mt-4">
+            <SettingRow
+              title="Highlight saved words on pages"
+              description="Words you saved are underlined amber, words due for review are underlined emerald.
+                Pages already scanned repaint on reload."
+            >
+              <ToggleSwitch
+                checked={settings.highlight.enabled}
+                ariaLabel="Highlight saved words on pages"
+                onchange={(checked) =>
+                  saveSettings(
+                    {
+                      highlight: {
+                        ...settings.highlight,
+                        enabled: checked,
+                      },
+                    },
+                    'highlights',
+                  )}
+              />
+            </SettingRow>
+          </div>
+        </section>
+
+        <!-- ================================================== Speech -->
+        <section class="panel" class:active={panel === 'speech'} aria-label="Speech"
+          data-panel="speech"
+        >
+          <div class="section-head">
+            <h2>Speech</h2>
+            <span class="hint">built-in voices, or any OpenAI-compatible
+              <span class="mono">/audio/speech</span> endpoint
+            </span>
+          </div>
+          <TtsSettings />
+        </section>
+
+        <!-- ================================================== Data -->
+        <section class="panel" class:active={panel === 'data'} aria-label="Data"
+          data-panel="data"
+        >
+          <div class="card pad mx-auto mt-8 max-w-[460px] text-center">
+            <h2 class="text-[16.5px] font-bold">Backup lives on the dashboard</h2>
+            <p class="mt-2 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
+              Export your collection as JSON or an Anki-ready
+              <span class="mono">.apkg</span>, import with a dry-run diff, review the danger
+              zone — all next to the collection it belongs to.
+            </p>
+            <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <span class="pill mono">JSON + .apkg</span>
+              <span class="pill mono">dry-run import</span>
+              <span class="pill mono">keys never exported</span>
+            </div>
+            <div class="mt-4">
+              <HairlineButton variant="primary" onclick={openDashboard}>
+                Open the dashboard
+              </HairlineButton>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
   {/if}
-</main>
+</div>
+
+<Modal
+  open={profileModal}
+  title={modalMode === 'delete'
+    ? 'Delete this profile?'
+    : editingProfileId
+      ? 'Edit language profile'
+      : 'Add a language'}
+  subtitle={modalMode === 'delete'
+    ? `Deleting ${editingProfileId
+      ? languageLabel(
+          profiles.find((profile) => profile.id === editingProfileId)?.targetLang ?? '',
+        )
+      : ''} is immediate.`
+    : 'One language you are learning, your native language, and the Anki deck it syncs to.'}
+  onclose={closeProfileModal}
+>
+  {#if modalMode === 'delete'}
+    <p class="text-[13px] text-[var(--fg-muted)]">
+      Cards already saved under this profile stay in your collection; this only removes the
+      profile configuration.
+    </p>
+    <div class="actions">
+      <span class="spacer"></span>
+      <HairlineButton variant="ghost" onclick={() => (modalMode = 'form')}>Back
+      </HairlineButton>
+      <HairlineButton variant="danger" onclick={removeProfile}>Delete profile
+      </HairlineButton>
+    </div>
+  {:else}
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <label class="field">
+        <span>Learning</span>
+        <input
+          class="input mono glass-focus"
+          list="language-options"
+          bind:value={profileForm.targetLang}
+          placeholder="es"
+        />
+        {#if profileErrors.targetLang}
+          <span class="text-[11.5px] text-[var(--danger)]">{profileErrors.targetLang}</span>
+        {/if}
+      </label>
+      <label class="field">
+        <span>Native</span>
+        <input
+          class="input mono glass-focus"
+          list="language-options"
+          bind:value={profileForm.nativeLang}
+          placeholder="en"
+        />
+        {#if profileErrors.nativeLang}
+          <span class="text-[11.5px] text-[var(--danger)]">{profileErrors.nativeLang}</span>
+        {/if}
+      </label>
+      <div class="field sm:col-span-2">
+        <span>Anki deck</span>
+        <GlassInput
+          mono
+          list="anki-decks"
+          bind:value={profileForm.ankiDeck}
+          placeholder="LanguageImmersion::es"
+        />
+        {#if profileErrors.ankiDeck}
+          <span class="text-[11.5px] text-[var(--danger)]">{profileErrors.ankiDeck}</span>
+        {/if}
+      </div>
+    </div>
+    <div class="actions">
+      {#if editingProfileId}
+        <HairlineButton variant="danger" onclick={() => (modalMode = 'delete')}>Delete…
+        </HairlineButton>
+      {/if}
+      <span class="spacer"></span>
+      <HairlineButton variant="ghost" onclick={closeProfileModal}>Cancel</HairlineButton>
+      <HairlineButton variant="primary" onclick={saveProfile}>
+        {editingProfileId ? 'Save changes' : 'Create profile'}
+      </HairlineButton>
+    </div>
+  {/if}
+</Modal>
+
+<ToastHost />

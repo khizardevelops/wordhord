@@ -6,50 +6,58 @@ Write a clear handoff for the next agent.
 
 ## Summary
 
-Phase 3 Part B (`.apkg` export) was committed on `phase-3-apkg` (`3f3b379`), then Phase 3
-Part C (Firefox MV3 parity) was implemented on `phase-3-firefox`. Both builds are green:
-`.output/chrome-mv3` and `.output/firefox-mv3` (event page), plus the AMO archive from
-`bun run zip:firefox`. 29 files / 256 specs, typecheck, lint, `.cache/e2e.mjs` 35/35 and
-`.cache/e2e-dashboard.mjs` 31/31 pass.
+Continued the uncommitted "Glass on Solid" UI redesign on `ui-glass-foundation`. The
+previous session had restyled the dashboard and most of the options page but stopped
+mid-way: the Settings → Speech panel still used the old Phase 1 markup, the Translation
+panel's key Show/Hide referenced an undeclared `revealKey`, the content-script popover had
+lost its light-mode tokens, and a few dashboard details did not match the spec.
 
-The one structural change of Part C: every module now reaches the extension API through
-`extensionApi()` (`src/shared/browser.ts`) instead of touching `chrome.*` directly, and
-`src/cross-browser.spec.ts` fails the suite if a module pokes a global directly or uses a
-Chromium-only API (`chrome.offscreen`, `getBackgroundPage`, `serviceWorker`, `scripting`).
-That spec is the regression net for the port; keep it green.
+Finished now:
 
-## Changed
-
-- `wxt.config.ts`: `manifestVersion: 3` explicit; both targets build from one config.
-- `package.json`: `build:chrome` (alias `build`), `build:firefox`, `zip`, `zip:firefox`.
-- `src/shared/browser.ts` (new): `extensionApi()` and `extensionOrigin()`.
-- `src/shared/download.ts` (new): one download helper that attaches the anchor (Firefox
-  ignores `download` on detached anchors); Data, Collection and Options all use it.
-- `src/cross-browser.spec.ts` (new): three guard checks.
-- Options: the AnkiConnect CORS snippet now derives `moz-extension://<uuid>` at runtime
-  instead of reading a Chromium-shaped global.
-- `docs/BROWSER_DIFFERENCES.md` (new): 12 handled differences with file references, the
-  non-goals (AnkiDroid backend), and the manual checks still owed.
+- `src/entrypoints/options/TtsSettings.svelte` rebuilt on the glass components: pick cards
+  (Browser voices / BYOK TTS), provider/model/masked-key card with Load/Save/Test, browser
+  voice select + master toggle, status pill. Public behaviour (SetSettings patches for
+  `builtinTtsEnabled`, `ttsVoiceUri`, `byok.tts`) is unchanged.
+- `revealKey` state added to `Options.svelte` (it was an implicit global, so the API-key
+  field threw when shown). Highlight color pickers are now fixed-size swatches instead of
+  full-width inputs.
+- `src/ui/theme.css` + `overlay.ts`: tokens are now also scoped to `.wh-theme`, the
+  wrapper the content script puts inside its Shadow DOM with its own resolved `data-theme`.
+  `:root`/`html` selectors cannot match in a shadow tree, so the in-page popover had been
+  rendering with unresolved `var()` fallbacks; a browser check now asserts the computed
+  glass background/ink color. This was a real Phase 1 regression.
+- Review stage follows the spec more closely: the front face no longer shows the answer
+  word, the blank is a neutral underlined span, the back sentence bolds the saved word in
+  ink (never pink), and Space only flips (it no longer grades Good).
+- Statistics heatmap is now 26 full-width week columns of 13px cells with month labels,
+  instead of a fixed 12px grid.
+- Dashboard a11y build warnings removed (`nav role=tablist` → `div`, `main role=tabpanel` →
+  `div`). Popup error/status colors use tokens instead of `dark:` variants.
+- Data tab's "last export" pill shows the real session timestamp rather than a fake "today".
+- `.cache/e2e-dashboard.mjs` updated for the redesign (no canvas is now the assertion,
+  182 heatmap cells, Speech panel opened before its checks) and re-run.
 
 ## Verified
 
-- `bun run test` 29 files / 256 specs, `bun run typecheck`, `bun run lint`.
-- `bun run build:chrome`, `bun run build:firefox` (manifest has `background.scripts`, i.e.
-  an event page), `bun run zip:firefox` (562 kB extension + 867 kB sources zip).
-- `.cache/e2e.mjs` 35/35 and `.cache/e2e-dashboard.mjs` 31/31 on the Chrome build, run
-  twice each; the dashboard harness's `.apkg` check was made deterministic by waiting for
-  the captured bytes and remounting the Data tab before clicking.
+- `bun run typecheck`, `bun run lint`, `bun run test` (29 files / 256 specs).
+- `bun run build:chrome`, `bun run build:firefox`.
+- `.cache/e2e.mjs` 36/36 (added the popover-token check) and `.cache/e2e-dashboard.mjs`
+  32/32.
+- `.cache/screens.mjs` captures dashboard (Review/Collection/Statistics/Data) and every
+  Settings panel in light, plus Review/Profiles in dark; screenshots were inspected and the
+  highlights swatch layout fixed after the first pass.
 
 ## Tried But Did Not Finish
 
-- Never loaded `.output/firefox-mv3` in a real Firefox (`about:debugging`).
-- No real Anki import of the exported package; no browser coverage of Part A's sync flows.
+- No visual pass on the popup or the in-page popover (harness only proves they render and
+  throw nothing).
+- The old Phase 1 `docs/VERSIONS.md` / real-Anki / Firefox acceptance items are unchanged.
 
 ## Next Steps
 
-1. Human acceptance: Firefox load + Phase 1 acceptance script, `moz-extension://` CORS
-   snippet against real Anki, AMO zip install; `.apkg` import into real Anki.
-2. Commit Part C on `phase-3-firefox` once those are recorded, then Phase 4 (offline
-   translation) per `docs/prompts/inception/04-offline-translation-prompt.md`.
-3. Optional: browser checks for the sync engine (pull/push/orphan/conflict) against the
-   fake AnkiConnect server in `.cache/e2e.mjs`.
+1. Commit the UI branch (it is entirely uncommitted) once the four-combination screenshots
+   are accepted.
+2. Human acceptance on real Chrome/Firefox: theme toggle persistence, popup and in-page
+   popover in both themes, Settings panels at narrow widths.
+3. Optional: extract Heatmap/BarChart/GradeButton from the dashboard templates into
+   `src/ui/components` — they work inline today and were not split.

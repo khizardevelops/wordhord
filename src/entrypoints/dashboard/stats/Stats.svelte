@@ -22,10 +22,10 @@
   const FORECAST_DAYS = 14;
   const STATE_ORDER: CardState[] = ['New', 'Learning', 'Known', 'Forgotten'];
   const STATE_COLORS: Record<CardState, string> = {
-    New: '#38bdf8',
-    Learning: '#fbbf24',
-    Known: '#34d399',
-    Forgotten: '#fb7185',
+    New: 'var(--fg-faint)',
+    Learning: 'var(--warn)',
+    Known: 'var(--ok)',
+    Forgotten: 'var(--danger)',
   };
 
   let cards = $state<VocabCard[]>([]);
@@ -51,9 +51,37 @@
   const summary = $derived(tiles(cards, logs, now));
   const counts = $derived(stateCounts(cards));
 
-  const leadingBlanks = $derived(heat.length > 0 ? heat[0]!.weekday : 0);
+  // 26 columns of 7 days, padded so the first column starts on Sunday like the grid.
+  const heatWeeks = $derived.by(() => {
+    if (heat.length === 0) return [] as (typeof heat)[number][][];
+    const padded: ((typeof heat)[number] | null)[] = [
+      ...Array.from({ length: heat[0]!.weekday }, () => null),
+      ...heat,
+    ];
+    const weeks: (typeof heat)[number][][] = [];
+    for (let index = 0; index < padded.length; index += 7) {
+      weeks.push(padded.slice(index, index + 7).filter((cell) => cell !== null));
+    }
+    return weeks;
+  });
+  const heatMonths = $derived.by(() => {
+    let previous = '';
+    return heatWeeks.map((week) => {
+      const first = week[0];
+      if (!first) return '';
+      const month = new Date(`${first.date}T12:00:00`).toLocaleString(undefined, {
+        month: 'short',
+      });
+      if (month === previous) return '';
+      previous = month;
+      return month;
+    });
+  });
   const maxHeat = $derived(Math.max(1, ...heat.map((cell) => cell.reviewed)));
   const maxForecast = $derived(Math.max(1, ...forecast.map((point) => point.due)));
+  const peakIndex = $derived(
+    forecast.reduce((best, point, index) => (point.due > (forecast[best]?.due ?? 0) ? index : best), 0),
+  );
   const maxGrowth = $derived(Math.max(1, ...growth.map((point) => point.total)));
 
   const chartWidth = 720;
@@ -69,45 +97,59 @@
       .join(' '),
   );
 
-  function heatColor(reviewed: number): string {
-    if (reviewed === 0) {
-      return 'rgba(127,127,127,0.14)';
-    }
-    const ratio = reviewed / maxHeat;
-    const alpha = 0.25 + ratio * 0.7;
-    return `rgba(16, 185, 129, ${alpha.toFixed(2)})`;
-  }
+  const growthArea = $derived(
+    growthPath
+      ? `${growthPath} L${chartWidth} ${chartHeight} L0 ${chartHeight} Z`
+      : '',
+  );
 
-  function growthBarWidth(): number {
-    return Math.max(2, chartWidth / Math.max(1, growth.length) - 1);
+  const lastPoint = $derived(
+    growth.length > 0
+      ? {
+          x: chartWidth,
+          y: chartHeight - (growth[growth.length - 1]!.total / maxGrowth) * (chartHeight - 12) - 6,
+        }
+      : null,
+  );
+
+  function heatLevel(reviewed: number): string {
+    if (reviewed === 0) return '';
+    const ratio = reviewed / maxHeat;
+    if (ratio <= 0.25) return 'l1';
+    if (ratio <= 0.5) return 'l2';
+    if (ratio <= 0.75) return 'l3';
+    return 'l4';
   }
 
   function retentionLabel(): string | null {
     return summary.retention7d === null ? null : `${summary.retention7d}%`;
   }
+
+  function forecastLabel(index: number): string {
+    if (index === 0) return 'today';
+    return `+${index}`;
+  }
 </script>
 
-<div class="flex flex-col gap-4">
+<div class="flex flex-col gap-5">
   {#if error}
-    <p class="rounded-lg bg-rose-500/10 px-3 py-2 text-[12px] text-rose-600 dark:text-rose-300">
-      {error}
-    </p>
+    <p class="pill err" role="alert">{error}</p>
   {/if}
 
   {#if loading}
-    <GlassCard><p class="text-[13px] text-[var(--glass-text-muted)]">Loading statistics…</p></GlassCard>
+    <GlassCard><p class="text-[13px] text-[var(--fg-muted)]">Loading statistics…</p></GlassCard>
   {:else}
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <StatTile label="Total cards" value={summary.totalCards} sub={`${counts.Known} known`} />
-      <StatTile label="Due today" value={summary.dueToday} />
-      <StatTile label="7-day retention" value={retentionLabel()} sub="Good + Easy" />
-      <StatTile label="Longest streak" value={summary.longestStreak} sub="days in a row" />
+    <div class="tiles">
+      <StatTile label="Total cards" value={summary.totalCards} delta={`${counts.Known} known`} />
+      <StatTile label="Due today" value={summary.dueToday} accent />
+      <StatTile label="7-day retention" value={retentionLabel()} delta="Good + Easy" />
+      <StatTile label="Longest streak" value={summary.longestStreak} delta="days in a row" />
     </div>
 
     <GlassCard>
-      <div class="flex items-baseline justify-between">
-        <h2 class="text-[14px] font-semibold">Retention heatmap</h2>
-        <span class="glass-mono text-[11px] text-[var(--glass-text-muted)]">last 26 weeks</span>
+      <div class="section-head">
+        <h2>Retention heatmap</h2>
+        <span class="hint mono">last 26 weeks</span>
       </div>
       {#if logs.length === 0}
         <EmptyState
@@ -115,35 +157,40 @@
           description="Grade a few cards and this grid fills in day by day."
         />
       {:else}
-        <div
-          class="mt-3 grid gap-[3px]"
-          style={`grid-template-rows: repeat(7, 12px); grid-auto-flow: column; grid-auto-columns: 12px; padding-top: ${leadingBlanks * 15}px;`}
-          role="img"
-          aria-label="Review retention per day"
-        >
-          {#each heat as cell (cell.date)}
-            <div
-              class="rounded-[2px]"
-              style={`background: ${heatColor(cell.reviewed)}`}
-              title={`${cell.date}: ${cell.good}/${cell.reviewed} Good or Easy`}
-            ></div>
+        <div class="heatmap mt-3" role="img" aria-label="Review retention per day">
+          {#each heatWeeks as week, index (index)}
+            <div class="hm-col">
+              {#each week as cell (cell.date)}
+                <div
+                  class={['hm-cell', heatLevel(cell.reviewed)].filter(Boolean).join(' ')}
+                  title={`${cell.date}: ${cell.good}/${cell.reviewed} Good or Easy`}
+                ></div>
+              {/each}
+            </div>
           {/each}
         </div>
-        <div class="mt-3 flex items-center gap-2 text-[10px] text-[var(--glass-text-muted)]">
-          <span>less</span>
-          {#each [0, 1, 2, 4, 8] as level (level)}
-            <span class="h-2.5 w-2.5 rounded-[2px]" style={`background: ${heatColor(level)}`}></span>
+        <div class="hm-months">
+          {#each heatMonths as month, index (index)}
+            <span>{month}</span>
           {/each}
+        </div>
+        <div class="mono mt-3 flex items-center gap-2 text-[10px] text-[var(--fg-faint)]">
+          <span>less</span>
+          <span class="hm-cell" style="width:12px;height:12px"></span>
+          <span class="hm-cell l1" style="width:12px;height:12px"></span>
+          <span class="hm-cell l2" style="width:12px;height:12px"></span>
+          <span class="hm-cell l3" style="width:12px;height:12px"></span>
+          <span class="hm-cell l4" style="width:12px;height:12px"></span>
           <span>more</span>
         </div>
       {/if}
     </GlassCard>
 
-    <div class="grid gap-4 lg:grid-cols-2">
+    <div class="grid gap-5 lg:grid-cols-2">
       <GlassCard>
-        <div class="flex items-baseline justify-between">
-          <h2 class="text-[14px] font-semibold">Vocabulary growth</h2>
-          <span class="glass-mono text-[11px] text-[var(--glass-text-muted)]">90 days</span>
+        <div class="section-head">
+          <h2>Vocabulary growth</h2>
+          <span class="hint mono">90 days</span>
         </div>
         {#if cards.length === 0}
           <EmptyState
@@ -151,46 +198,50 @@
             description="Saved words appear here as a cumulative line."
           />
         {:else}
-          <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} class="mt-3 w-full" role="img" aria-label="Cumulative saved cards">
-            <line
-              x1="0"
-              y1={chartHeight - 1}
-              x2={chartWidth}
-              y2={chartHeight - 1}
-              stroke="currentColor"
-              stroke-opacity="0.15"
+          <svg
+            viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+            class="mt-3 w-full"
+            role="img"
+            aria-label="Cumulative saved cards"
+          >
+            {#each [0, 0.25, 0.5, 0.75, 1] as grid (grid)}
+              <line
+                x1="0"
+                y1={chartHeight - grid * (chartHeight - 12) - 6}
+                x2={chartWidth}
+                y2={chartHeight - grid * (chartHeight - 12) - 6}
+                stroke="var(--border)"
+                stroke-width="1"
+              />
+            {/each}
+            <path d={growthArea} fill="var(--accent)" fill-opacity="0.10" />
+            <path
+              d={growthPath}
+              fill="none"
+              stroke="var(--accent)"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
             />
-            <path d={growthPath} fill="none" stroke="currentColor" stroke-width="2" stroke-opacity="0.8" />
+            {#if lastPoint}
+              <circle cx={lastPoint.x} cy={lastPoint.y} r="4" fill="var(--accent)" />
+            {/if}
           </svg>
           <div class="mt-2 flex flex-wrap gap-3 text-[11px]">
             {#each STATE_ORDER as state (state)}
-              <span class="inline-flex items-center gap-1">
-                <span class="h-2.5 w-2.5 rounded-sm" style={`background: ${STATE_COLORS[state]}`}
-                ></span>
-                {state} <span class="glass-mono">{counts[state]}</span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="h-2.5 w-2.5 rounded-sm" style={`background: ${STATE_COLORS[state]}`}></span>
+                {state} <span class="mono">{counts[state]}</span>
               </span>
-            {/each}
-          </div>
-          <div class="mt-3 flex h-12 items-end gap-[2px]" aria-hidden="true">
-            {#each growth.slice(-30) as point (point.date)}
-              <div class="flex flex-1 flex-col-reverse" title={`${point.date}: ${point.total} cards`}>
-                {#each STATE_ORDER as state (state)}
-                  {#if point.states[state] > 0}
-                    <div
-                      style={`height: ${(point.states[state] / maxGrowth) * 40}px; background: ${STATE_COLORS[state]}; width: ${growthBarWidth()}px;`}
-                    ></div>
-                  {/if}
-                {/each}
-              </div>
             {/each}
           </div>
         {/if}
       </GlassCard>
 
       <GlassCard>
-        <div class="flex items-baseline justify-between">
-          <h2 class="text-[14px] font-semibold">Due forecast</h2>
-          <span class="glass-mono text-[11px] text-[var(--glass-text-muted)]">14 days</span>
+        <div class="section-head">
+          <h2>Due forecast</h2>
+          <span class="hint mono">14 days</span>
         </div>
         {#if cards.length === 0}
           <EmptyState
@@ -198,24 +249,44 @@
             description="Cards you save get a due date and show up here."
           />
         {:else}
-          <div class="mt-4 flex h-32 items-end gap-1">
+          <div class="bars mt-4">
             {#each forecast as point, index (point.date)}
-              <div class="flex flex-1 flex-col items-center gap-1">
+              <div class="bar-col">
+                <span class="bar-count">{point.due || ''}</span>
                 <div
-                  class="w-full rounded-t bg-[var(--glass-text)]/70"
-                  style={`height: ${(point.due / maxForecast) * 100}px; min-height: ${point.due > 0 ? 3 : 0}px;`}
+                  class={['bar', index === peakIndex && point.due > 0 ? 'peak' : ''].join(' ')}
+                  style={`height: ${Math.max(point.due > 0 ? 3 : 0, (point.due / maxForecast) * 120)}px`}
                   title={`${point.date}: ${point.due} due`}
                 ></div>
-                {#if index % 2 === 0}
-                  <span class="glass-mono text-[9px] text-[var(--glass-text-muted)]">
-                    {point.date.slice(5)}
-                  </span>
-                {/if}
+                <span class="bar-label">{forecastLabel(index)}</span>
               </div>
             {/each}
           </div>
         {/if}
       </GlassCard>
     </div>
+
+    <GlassCard>
+      <div class="section-head">
+        <h2>Card states</h2>
+        <span class="hint mono">{summary.totalCards} total</span>
+      </div>
+      <div class="grid grid-cols-2 gap-5 sm:grid-cols-4">
+        {#each STATE_ORDER as state (state)}
+          <div>
+            <p class="mono text-[10px] uppercase tracking-[0.09em] text-[var(--fg-faint)]">{state}</p>
+            <p class="mt-1 text-[22px] font-extrabold" style={`color: ${STATE_COLORS[state]}`}>
+              {counts[state]}
+            </p>
+            <div class="mt-2 h-1 overflow-hidden rounded-full bg-[var(--track)]">
+              <div
+                class="h-full rounded-full"
+                style={`width: ${summary.totalCards === 0 ? 0 : (counts[state] / summary.totalCards) * 100}%; background: ${STATE_COLORS[state]}`}
+              ></div>
+            </div>
+          </div>
+        {/each}
+      </div>
+    </GlassCard>
   {/if}
 </div>

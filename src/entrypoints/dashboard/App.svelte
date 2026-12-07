@@ -8,6 +8,8 @@
   import GlassSelect from '../../ui/components/GlassSelect.svelte';
   import EmptyState from '../../ui/components/EmptyState.svelte';
   import HairlineButton from '../../ui/components/HairlineButton.svelte';
+  import ThemeToggle from '../../ui/components/ThemeToggle.svelte';
+  import ToastHost from '../../ui/components/ToastHost.svelte';
   import Review from './review/Review.svelte';
   import Collection from './collection/Collection.svelte';
   import Stats from './stats/Stats.svelte';
@@ -27,9 +29,6 @@
   let profiles = $state<LanguageProfile[]>([]);
   let loading = $state(true);
   let error = $state<string | null>(null);
-  let Waves = $state<typeof import('../../ui/sveltebits/GradientWaves.svelte').default | null>(
-    null,
-  );
 
   const activeProfile = $derived(profiles.find((profile) => profile.active) ?? null);
   const profileOptions = $derived(
@@ -53,10 +52,6 @@
       error = profilesResult.error.message;
     }
     loading = false;
-
-    // The canvas is decorative: load it after the shell is interactive.
-    const module = await import('../../ui/sveltebits/GradientWaves.svelte');
-    Waves = module.default;
   });
 
   async function switchProfile(id: string): Promise<void> {
@@ -77,54 +72,17 @@
   <title>Wordhord — dashboard</title>
 </svelte:head>
 
-<div class="relative min-h-screen">
-  <div class="pointer-events-none fixed inset-0 -z-10 opacity-70">
-    {#if Waves}
-      <Waves
-        horizonColor="#fbbf24"
-        waveColor="#a78bfa"
-        crestColor="#ffffff"
-        backgroundColor="transparent"
-        amplitude={1.4}
-        speed={0.25}
-        quality="medium"
-        mouseInteraction
-        parallaxStrength={0.25}
-        class="h-full w-full"
-      />
-    {/if}
-  </div>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark">W</span>
+      <span>Wordhord</span>
+      <span class="sub">
+        {activeProfile ? `${activeProfile.targetLang} → ${activeProfile.nativeLang}` : 'no profile'}
+      </span>
+    </div>
 
-  <div class="mx-auto flex w-full max-w-[1100px] flex-col gap-5 px-5 py-6">
-    <header class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-baseline gap-3">
-        <h1 class="text-[18px] font-semibold tracking-tight">Wordhord</h1>
-        <span class="glass-mono text-[11px] text-[var(--glass-text-muted)]">
-          {activeProfile ? `${activeProfile.targetLang} → ${activeProfile.nativeLang}` : 'no profile'}
-        </span>
-      </div>
-
-      <div class="flex items-center gap-2">
-        {#if profiles.length > 1}
-          <div class="w-44">
-            <GlassSelect
-              ariaLabel="Active profile"
-              value={activeProfile?.id ?? ''}
-              options={profileOptions}
-              onchange={(event) =>
-                switchProfile((event.currentTarget as HTMLSelectElement).value)}
-            />
-          </div>
-        {/if}
-        <HairlineButton onclick={openSettings} title="Open settings">Settings</HairlineButton>
-      </div>
-    </header>
-
-    <nav
-      class="flex w-fit items-center gap-1 rounded-full border border-[var(--glass-border)] bg-white/40 p-1 text-[13px] dark:bg-black/30"
-      role="tablist"
-      aria-label="Dashboard views"
-    >
+    <div class="nav" role="tablist" aria-label="Dashboard views">
       {#each TABS as entry (entry.id)}
         <button
           type="button"
@@ -132,52 +90,75 @@
           id={`tab-${entry.id}`}
           aria-selected={tab === entry.id}
           aria-controls={`panel-${entry.id}`}
-          class={[
-            'glass-focus rounded-full px-3.5 py-1.5 transition',
-            tab === entry.id
-              ? 'bg-[var(--glass-text)] text-[var(--glass-bg)]'
-              : 'text-[var(--glass-text-muted)] hover:text-[var(--glass-text)]',
-          ].join(' ')}
+          class={tab === entry.id ? 'active' : ''}
           onclick={() => (tab = entry.id)}
         >
           {entry.label}
         </button>
       {/each}
-    </nav>
+    </div>
 
-    {#if error}
-      <p class="rounded-lg bg-rose-500/10 px-3 py-2 text-[12px] text-rose-600 dark:text-rose-300">
-        {error}
-      </p>
-    {/if}
+    <div class="spacer"></div>
 
-    {#if loading}
-      <GlassCard>
-        <p class="text-[13px] text-[var(--glass-text-muted)]">Loading dashboard…</p>
-      </GlassCard>
-    {:else if !activeProfile}
-      <GlassCard>
-        <EmptyState
-          title="No language profile yet"
-          description="Create a profile in Settings to start saving words and reviewing them here."
-        >
-          <HairlineButton variant="primary" onclick={openSettings}>Open settings</HairlineButton>
-        </EmptyState>
-      </GlassCard>
-    {:else}
-      <main id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {#key `${tab}-${activeProfile.id}`}
-          {#if tab === 'review'}
-            <Review profile={activeProfile} settings={settings} />
-          {:else if tab === 'collection'}
-            <Collection profile={activeProfile} settings={settings} />
-          {:else if tab === 'stats'}
-            <Stats profile={activeProfile} />
-          {:else}
-            <DataView profile={activeProfile} />
-          {/if}
-        {/key}
-      </main>
-    {/if}
-  </div>
+    <div class="topbar-actions">
+      {#if profiles.length > 1}
+        <div class="w-40">
+          <GlassSelect
+            ariaLabel="Active profile"
+            value={activeProfile?.id ?? ''}
+            options={profileOptions}
+            onchange={(event) => switchProfile((event.currentTarget as HTMLSelectElement).value)}
+          />
+        </div>
+      {/if}
+      <button
+        type="button"
+        class="btn icon ghost glass-focus"
+        aria-label="Open settings"
+        title="Settings"
+        onclick={openSettings}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"></path>
+        </svg>
+      </button>
+      <ThemeToggle />
+    </div>
+  </header>
+
+  {#if error}
+    <p class="pill err mb-4" role="alert">{error}</p>
+  {/if}
+
+  {#if loading}
+    <GlassCard>
+      <p class="text-[13px] text-[var(--fg-muted)]">Loading dashboard…</p>
+    </GlassCard>
+  {:else if !activeProfile}
+    <GlassCard>
+      <EmptyState
+        title="No language profile yet"
+        description="Create a profile in Settings to start saving words and reviewing them here."
+      >
+        <HairlineButton variant="primary" onclick={openSettings}>Open settings</HairlineButton>
+      </EmptyState>
+    </GlassCard>
+  {:else}
+    <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
+      {#key `${tab}-${activeProfile.id}`}
+        {#if tab === 'review'}
+          <Review profile={activeProfile} settings={settings} />
+        {:else if tab === 'collection'}
+          <Collection profile={activeProfile} settings={settings} />
+        {:else if tab === 'stats'}
+          <Stats profile={activeProfile} />
+        {:else}
+          <DataView profile={activeProfile} />
+        {/if}
+      {/key}
+    </div>
+  {/if}
 </div>
+
+<ToastHost />

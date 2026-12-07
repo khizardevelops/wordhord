@@ -4,23 +4,28 @@
     placeholder = '',
     type = 'text',
     label,
+    list,
     autofocus = false,
     disabled = false,
+    mono = false,
     oninput,
+    class: className = '',
   }: {
     value?: string;
     placeholder?: string;
     type?: 'text' | 'search' | 'password' | 'number';
     label?: string;
+    /** <datalist> id whose options back this input. */
+    list?: string;
     autofocus?: boolean;
     disabled?: boolean;
+    mono?: boolean;
     oninput?: (event: Event) => void;
+    class?: string;
   } = $props();
 
   let inputEl = $state<HTMLInputElement | null>(null);
 
-  // `autofocus` is applied programmatically: the attribute triggers a11y warnings and
-  // does nothing when the input is mounted inside a dialog after page load.
   $effect(() => {
     if (autofocus) {
       inputEl?.focus();
@@ -28,17 +33,18 @@
   });
 </script>
 
-<label class="flex w-full flex-col gap-1 text-[12px]">
+<label class="field">
   {#if label}
-    <span class="text-[var(--glass-text-muted)]">{label}</span>
+    <span>{label}</span>
   {/if}
   <input
     {type}
     {placeholder}
+    {list}
     {disabled}
     bind:value
     bind:this={inputEl}
     {oninput}
-    class="glass-focus w-full rounded-lg border border-[var(--glass-border)] bg-white/40 px-3 py-1.5 text-[13px] text-[var(--glass-text)] outline-none placeholder:text-[var(--glass-text-muted)] dark:bg-black/20"
+    class={['input', mono ? 'mono' : '', 'glass-focus', className].filter(Boolean).join(' ')}
   />
 </label>

@@ -6,25 +6,35 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Now
 
-   `node .cache/e2e-dashboard.mjs`) into a real Anki, confirm 2 cards land in
-   `node .cache/e2e-dashboard.mjs`) into a real Anki, confirm 2 cards land in
-   `LanguageImmersion::es`, grade one, then re-export and re-import to prove the stable
-   note ids update instead of duplicating.
-2. Browser-check Phase 3 Part A sync paths (pull, push, orphan clearing, conflict ties,
-   sync toggles) in a harness; the engine has unit specs but no browser coverage yet.
-   models" against the real Groq key, Test connection, deck suggestions from live Anki.
-   models" against the real Groq key, Test connection, deck suggestions from live Anki.
+1. Accept or commit the "Glass on Solid" UI branch (`ui-glass-foundation`); everything on
+   it is currently uncommitted.
+2. Human visual acceptance in real Chrome/Firefox: theme toggle persistence, popup and
+   in-page popover in both themes, Settings panels at narrow widths.
+3. Real-Anki acceptance for Phase 3: import
+   `.cache/dash-profile/exported.apkg` (produced by `node .cache/e2e-dashboard.mjs`) into a
+   real Anki, confirm 2 cards land in `LanguageImmersion::es`, grade one, then re-export and
+   re-import to prove the stable note ids update instead of duplicating.
+4. Browser-check the Phase 3 Part A sync paths (pull, push, orphan clearing, conflict ties,
+   sync toggles); the engine has unit specs but no browser coverage yet.
+5. Settings sanity against a live provider/Anki: "Load models" with the real Groq key,
+   Test connection, deck suggestions from a running AnkiConnect.
 
 ## Next
 
-- (nothing queued)
-- Human checks for Phase 1/2 that automation cannot judge: popover placement at scroll
-  edges, focus return, real AnkiConnect round-trip, installed voices.
+- Extract the dashboard's inline Heatmap, BarChart and GradeButton markup into
+  `src/ui/components` if the design system gets more surfaces (works inline today).
 - Consider extracting the duplicated `send()` client from `content/messaging.ts` into
-  `src/shared/` now that the dashboard also imports it.
+  `src/shared/` now that the dashboard and options also import it.
+- Human checks for Phase 1/2 that automation cannot judge: popover placement at scroll
+  edges, focus return, installed voices.
 
 ## Done
 
+- UI redesign continued: Speech panel rebuilt on glass components, `revealKey` crash fixed,
+  light-mode tokens restored in the content-script Shadow DOM, review card blank/bold
+  treatment, full-width heatmap, a11y warnings, real "last export" pill.
+- Dashboard harness updated and green at 32/32; Phase 1 harness 35/35; 256 specs; both
+  browser builds pass.
 - Phase 1 + dev HMR runner (`phase-1-mvp`), verified with 35 browser checks.
 - Phase 2 dashboard (`phase-2-dashboard`): shell, review, collection, TTS, stats,
   import/export; 207 specs and 25 dashboard browser checks.

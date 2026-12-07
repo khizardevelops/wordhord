@@ -9,9 +9,13 @@
   import { extensionApi } from '../../shared/browser';
   import { send } from '../content/messaging';
   import { speak } from '../../ui/speak';
+  import { toast } from '../../ui/toast.svelte';
   import GlassInput from '../../ui/components/GlassInput.svelte';
   import GlassSelect from '../../ui/components/GlassSelect.svelte';
   import HairlineButton from '../../ui/components/HairlineButton.svelte';
+  import PickCard from '../../ui/components/PickCard.svelte';
+  import SettingRow from '../../ui/components/SettingRow.svelte';
+  import ToggleSwitch from '../../ui/components/ToggleSwitch.svelte';
   import {
     apiKeyDisplayValue,
     applyPreset,
@@ -40,6 +44,8 @@
   let keyField = $state(emptyApiKeyField());
   let errors = $state<ByokFieldErrors>({});
   let revealKey = $state(false);
+  let byokRevealed = $state(false);
+  let testPill = $state<{ tone: 'ok' | 'warn' | 'err'; label: string } | null>(null);
 
   const TTS_MODELS: Record<string, readonly string[]> = {
     openai: ['gpt-4o-mini-tts', 'tts-1', 'tts-1-hd'],
@@ -47,6 +53,11 @@
   };
   const modelSuggestions = $derived(
     Array.from(new Set([...(TTS_MODELS[presetId] ?? []), ...(model ? [model] : [])])),
+  );
+  const savedTts = $derived(settings.byok.tts);
+  const byokSelected = $derived(Boolean(savedTts) || byokRevealed);
+  const presetOptions = $derived(
+    BYOK_TTS_PRESETS.map((preset) => ({ value: preset.id, label: preset.label })),
   );
 
   onMount(async () => {
@@ -66,6 +77,7 @@
         presetId =
           BYOK_TTS_PRESETS.find((preset) => preset.baseUrl === byok.baseUrl)?.id ?? 'custom';
         keyField = emptyApiKeyField(byok.apiKey);
+        byokRevealed = true;
       }
     }
     const active = profilesResult.ok
@@ -100,21 +112,44 @@
     })),
   ]);
 
+  function setStatus(message: string, tone: 'ok' | 'err' = 'ok'): void {
+    status = message;
+    if (message) {
+      toast(message, tone);
+    }
+  }
+
   async function saveBuiltin(): Promise<void> {
     const result = await send('SetSettings', {
       patch: { builtinTtsEnabled: builtinEnabled, ttsVoiceUri: voiceUri === '' ? null : voiceUri },
     });
-    status = result.ok ? 'Speech settings saved' : result.error.message;
+    if (result.ok) {
+      settings = result.value;
+      setStatus('Speech settings saved');
+    } else {
+      setStatus(result.error.message, 'err');
+    }
   }
 
-  async function onPresetChange(event: Event): Promise<void> {
+  async function chooseBuiltin(): Promise<void> {
+    builtinEnabled = true;
+    byokRevealed = false;
+    await saveBuiltin();
+  }
+
+  function chooseByok(): void {
+    byokRevealed = true;
+  }
+
+  function onPresetChange(event: Event): void {
     presetId = (event.currentTarget as HTMLSelectElement).value;
     const applied = applyPreset(presetId, {
       apiKey: keyField.hasSavedKey ? keyField.masked : '',
       label,
-      extraHeaders: settings.byok.tts?.extraHeaders,
+      extraHeaders: savedTts?.extraHeaders,
     });
     revealKey = false;
+    testPill = null;
     if (applied) {
       label = applied.label;
       baseUrl = applied.baseUrl;
@@ -128,7 +163,7 @@
   }
 
   async function saveByok(): Promise<void> {
-    const committed = commitApiKeyEdit(keyField, settings.byok.tts?.apiKey ?? '');
+    const committed = commitApiKeyEdit(keyField, savedTts?.apiKey ?? '');
     keyField = committed.field;
     const input = { label, baseUrl, model, apiKey: committed.key };
     const validation = validateByokForm(input);
@@ -146,7 +181,7 @@
           return;
         }
       } catch {
-        errors = { baseUrl: 'Chrome refused the permission request' };
+        errors = { baseUrl: 'The browser refused the permission request' };
         return;
       }
     }
@@ -162,172 +197,229 @@
     if (result.ok) {
       settings = result.value;
       revealKey = false;
-      status = `${config.label} saved for speech`;
+      setStatus(`${config.label} saved for speech`);
     } else {
-      status = result.error.message;
+      setStatus(result.error.message, 'err');
     }
   }
 
-  async function test(): Promise<void> {
+  async function speakTest(): Promise<void> {
     busy = true;
-    status = '';
+    testPill = { tone: 'warn', label: 'Speaking…' };
+    const start = performance.now();
     try {
       const provider = await speak(testText, targetLang, voiceUri === '' ? null : voiceUri);
+      const ms = Math.max(1, Math.round(performance.now() - start));
+      testPill = { tone: 'ok', label: `${provider} · ${ms} ms` };
       status = `Spoken by ${provider}`;
     } catch (cause) {
+      testPill = { tone: 'err', label: 'Failed' };
       status = cause instanceof Error ? cause.message : 'Speech test failed';
     } finally {
       busy = false;
     }
   }
-
-  function maskedKeyLabel(): string {
-    return apiKeyDisplayValue(keyField);
-  }
 </script>
 
-<section id="speech" class="glass-surface mb-6 scroll-mt-24 p-4">
-  <h2 class="mb-3 text-[15px] font-semibold">Speech</h2>
-
-  <label class="mb-3 flex items-center gap-2 text-[13px]">
-    <input
-      type="checkbox"
-      checked={builtinEnabled}
-      onchange={(event) => {
-        builtinEnabled = (event.currentTarget as HTMLInputElement).checked;
-        void saveBuiltin();
-      }}
-    />
-    Use the browser's built-in voice when no provider answers
-  </label>
-
-  <div class="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-    <GlassSelect label="Voice" bind:value={voiceUri} options={voiceOptions} />
-    <GlassInput label="Test phrase" bind:value={testText} />
-  </div>
-  <div class="mb-3 flex flex-wrap items-center gap-2">
-    <HairlineButton disabled={busy} onclick={test}>Speak test phrase</HairlineButton>
-    <HairlineButton disabled={busy} onclick={saveBuiltin}>Save voice</HairlineButton>
-    <span data-tts-status class="text-[11px] text-[var(--glass-text-muted)]">{status}</span>
+<div class="flex flex-col gap-4">
+  <div class="pick-grid">
+    <PickCard
+      selected={builtinEnabled}
+      title="Browser voices"
+      description="The voices already installed in this browser. No key, no request — the page speaks the word itself."
+      onselect={chooseBuiltin}
+    >
+      <span class="pill mono">free</span>
+      <span class="pill mono">{voices.length} installed</span>
+    </PickCard>
+    <PickCard
+      selected={byokSelected}
+      title="Bring your own key"
+      description="Any OpenAI-compatible /audio/speech endpoint. Better voices, one key you control."
+      onselect={chooseByok}
+    >
+      <span class="pill mono">{savedTts ? savedTts.label : 'not configured'}</span>
+      <span class="pill mono">key stays local</span>
+    </PickCard>
   </div>
 
-  <div class="rounded-lg border border-[var(--glass-border)] p-3">
-    <h3 class="mb-2 text-[13px] font-medium">Bring your own speech provider</h3>
-    <p class="mb-3 text-[11px] text-[var(--glass-text-muted)]">
-      Any OpenAI-compatible <span class="glass-mono">/audio/speech</span> endpoint. Chat-only providers
-      such as DeepSeek and OpenRouter do not serve audio and will be reported as unsupported — that is
-      a provider limit, not a Wordhord bug. The key stays in this browser profile.
-    </p>
+  {#if byokSelected}
+    <div class="card pad">
+      <div class="section-head">
+        <h2 class="text-[14px]">Speech provider</h2>
+        <span class="hint">the key stays in this browser profile</span>
+      </div>
 
-    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      <label class="text-[11px] text-[var(--glass-text-muted)]">
-        Provider
-        <select
-          class="glass-focus mt-1 w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <GlassSelect
+          label="Provider"
           value={presetId}
+          options={presetOptions}
           onchange={onPresetChange}
-        >
-          {#each BYOK_TTS_PRESETS as preset (preset.id)}
-            <option value={preset.id}>{preset.label}</option>
-          {/each}
-        </select>
-      </label>
-
-      {#if presetId === 'custom'}
-        <GlassInput label="Provider name" bind:value={label} />
-        <GlassInput
-          label="Base URL"
-          bind:value={baseUrl}
-          placeholder="https://api.example.com/v1"
         />
-        {#if errors.baseUrl}
-          <span class="text-[11px] text-rose-600 sm:col-span-2">{errors.baseUrl}</span>
+
+        {#if presetId === 'custom'}
+          <GlassInput label="Provider name" bind:value={label} />
+          <div class="sm:col-span-2">
+            <GlassInput
+              label="Base URL"
+              mono
+              bind:value={baseUrl}
+              placeholder="https://api.example.com/v1"
+            />
+            {#if errors.baseUrl}
+              <p class="mt-1 text-[11.5px] text-[var(--danger)]">{errors.baseUrl}</p>
+            {/if}
+          </div>
+        {:else}
+          <div class="sm:col-span-2">
+            <p class="field-label">Endpoint</p>
+            <p class="mono truncate rounded-lg bg-[var(--glass-inset)] px-3 py-2 text-[12px]">
+              {baseUrl}
+            </p>
+          </div>
         {/if}
-      {:else}
-        <div class="text-[11px] text-[var(--glass-text-muted)] sm:col-span-2">
-          Endpoint
-          <p
-            class="glass-mono mt-1 truncate rounded-md border border-[var(--glass-border)] px-2 py-1 text-[12px]"
-          >
-            {baseUrl}
+
+        <div class="sm:col-span-2">
+          <label class="field">
+            <span>Model</span>
+            <input
+              class="input mono glass-focus"
+              list="tts-models"
+              bind:value={model}
+              placeholder="gpt-4o-mini-tts"
+            />
+            <datalist id="tts-models">
+              {#each modelSuggestions as modelId (modelId)}
+                <option value={modelId}></option>
+              {/each}
+            </datalist>
+            <span class="text-[10.5px] text-[var(--fg-faint)]">
+              An audio model, not a chat model — pick one your endpoint serves.
+            </span>
+            {#if errors.model}
+              <span class="block text-[11.5px] text-[var(--danger)]">{errors.model}</span>
+            {/if}
+          </label>
+        </div>
+
+        <div class="sm:col-span-2">
+          <label class="field">
+            <span>API key</span>
+            <div class="flex gap-2">
+              {#if keyField.editing}
+                <input
+                  class="input mono glass-focus"
+                  type={revealKey ? 'text' : 'password'}
+                  autocomplete="off"
+                  value={keyField.draft}
+                  placeholder="paste key"
+                  oninput={(event) =>
+                    (keyField = {
+                      ...keyField,
+                      draft: (event.currentTarget as HTMLInputElement).value,
+                    })}
+                />
+                <HairlineButton
+                  size="sm"
+                  class="shrink-0"
+                  ariaLabel={revealKey ? 'Hide the key' : 'Show the key'}
+                  onclick={() => (revealKey = !revealKey)}
+                >
+                  {revealKey ? 'Hide' : 'Show'}
+                </HairlineButton>
+                <HairlineButton size="sm" class="shrink-0" onclick={cancelKeyEdit}>
+                  Cancel
+                </HairlineButton>
+              {:else}
+                <input
+                  class="input mono glass-focus"
+                  readonly
+                  value={apiKeyDisplayValue(keyField)}
+                  placeholder="not configured"
+                />
+                <HairlineButton
+                  size="sm"
+                  class="shrink-0"
+                  onclick={() => (keyField = beginApiKeyEdit(keyField))}
+                >
+                  {keyField.hasSavedKey ? 'Replace' : 'Add'}
+                </HairlineButton>
+              {/if}
+            </div>
+            {#if errors.apiKey}
+              <span class="text-[11.5px] text-[var(--danger)]">{errors.apiKey}</span>
+            {/if}
+          </label>
+          <p class="mono mt-2 text-[10.5px] text-[var(--fg-faint)]">
+            stored only in this browser's local storage, sent only to the provider you configure,
+            and never included in exports
           </p>
         </div>
-      {/if}
+      </div>
 
-      <label class="text-[11px] text-[var(--glass-text-muted)] sm:col-span-2">
-        Model
-        <input
-          class="glass-focus mt-1 w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-          list="tts-models"
-          bind:value={model}
-          placeholder="gpt-4o-mini-tts"
-        />
-        <datalist id="tts-models">
-          {#each modelSuggestions as modelId (modelId)}
-            <option value={modelId}></option>
-          {/each}
-        </datalist>
-        <span class="mt-1 block text-[10px] text-[var(--glass-text-muted)]">
-          Pick from the list or type a model id your endpoint serves.
-        </span>
-      </label>
-
-      <label class="text-[11px] text-[var(--glass-text-muted)] sm:col-span-2">
-        API key
-        <div class="mt-1 flex gap-1">
-          {#if keyField.editing}
-            <input
-              class="glass-focus w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-              type={revealKey ? 'text' : 'password'}
-              autocomplete="off"
-              value={keyField.draft}
-              placeholder="paste key"
-              oninput={(event) =>
-                (keyField = {
-                  ...keyField,
-                  draft: (event.currentTarget as HTMLInputElement).value,
-                })}
-            />
-            <button
-              type="button"
-              class="glass-focus rounded-md border border-[var(--glass-border)] px-2 py-1 text-[12px]"
-              aria-pressed={revealKey}
-              onclick={() => (revealKey = !revealKey)}
-            >
-              {revealKey ? 'Hide' : 'Show'}
-            </button>
-          {:else}
-            <input
-              class="glass-focus w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-              value={maskedKeyLabel() || 'No key saved'}
-              readonly
-            />
-          {/if}
-          <button
-            type="button"
-            class="glass-focus rounded-md border border-[var(--glass-border)] px-2 py-1 text-[12px]"
-            onclick={() =>
-              (keyField = keyField.editing
-                ? cancelApiKeyEdit(keyField, settings.byok.tts?.apiKey ?? '')
-                : beginApiKeyEdit(keyField))}
+      <div class="mt-4 flex flex-wrap items-center gap-2">
+        <HairlineButton variant="primary" disabled={busy} onclick={saveByok}>
+          Save speech provider
+        </HairlineButton>
+        <HairlineButton disabled={busy} onclick={speakTest}>
+          Speak a test word
+        </HairlineButton>
+        {#if testPill}
+          <span
+            class={['pill', testPill.tone === 'warn' ? 'warn' : testPill.tone === 'err' ? 'err' : 'ok', 'mono'].join(' ')}
           >
-            {keyField.editing ? 'Cancel' : 'Change'}
-          </button>
-        </div>
-        {#if errors.apiKey}<span class="text-[11px] text-rose-600">{errors.apiKey}</span>{/if}
-      </label>
+            <span class="dot"></span>{testPill.label}
+          </span>
+        {/if}
+      </div>
+      <p class="mt-2 text-[11.5px] leading-relaxed text-[var(--fg-muted)]">
+        Chat-only providers such as DeepSeek and OpenRouter do not serve
+        <span class="mono">/audio/speech</span>; choosing one is reported as unsupported rather
+        than silently falling back. The browser voice answers whenever no provider is configured.
+      </p>
+    </div>
+  {/if}
+
+  <div class="card pad">
+    <div class="section-head">
+      <h2 class="text-[14px]">Browser voice</h2>
+      <span class="hint">used whenever no provider answers</span>
     </div>
 
-    {#each Object.entries(errors) as [field, message] (field)}
-      {#if field !== 'apiKey' && message}
-        <p class="mt-1 text-[11px] text-rose-600">{message}</p>
-      {/if}
-    {/each}
+    <SettingRow
+      title="Speak with a browser voice"
+      description="The built-in speech engine of whichever browser is running the extension. Voices are installed by the operating system."
+    >
+      <ToggleSwitch
+        checked={builtinEnabled}
+        ariaLabel="Use the browser's built-in voice as a fallback"
+        onchange={(checked) => {
+          builtinEnabled = checked;
+          void saveBuiltin();
+        }}
+      />
+    </SettingRow>
 
-    <div class="mt-3">
-      <HairlineButton variant="primary" disabled={busy} onclick={saveByok}>
-        Save speech provider
+    <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <GlassSelect label="Voice" bind:value={voiceUri} options={voiceOptions} />
+      <GlassInput label="Test phrase" bind:value={testText} />
+    </div>
+
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      <HairlineButton disabled={busy} onclick={speakTest}>
+        Speak test phrase
       </HairlineButton>
+      <HairlineButton disabled={busy} onclick={saveBuiltin}>Save voice</HairlineButton>
+      {#if status}
+        <span data-tts-status class="text-[11.5px] text-[var(--fg-muted)]">{status}</span>
+      {/if}
     </div>
+
+    {#if voices.length === 0}
+      <p class="mt-2 text-[11.5px] text-[var(--warn)]">
+        This browser has not reported any installed voices yet.
+      </p>
+    {/if}
   </div>
-</section>
+</div>

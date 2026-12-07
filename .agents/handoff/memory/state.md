@@ -6,6 +6,15 @@ Describe how the project works right now. Keep this present-tense and accurate. 
 
 ## Current State
 
+An uncommitted **UI redesign** ("Glass on Solid") sits on the `ui-glass-foundation`
+branch on top of the merged Phase 3 work: new design tokens, `ThemeToggle`/`ToastHost`,
+the dashboard topbar + review/collection/stats/data restyle, the options sidebar panel
+layout, and a Speech panel rebuilt on the same component set. The dashboard browser
+harness (32 checks) and the Phase 1 harness (36 checks) both pass against it; screenshots
+of dashboard + settings in light and dark were reviewed. The content-script popover gets
+its tokens from a `.wh-theme` wrapper inside its Shadow DOM, because `:root`/`html`
+selectors cannot match there. Nothing on the branch is committed yet.
+
 Phase 1 (Chrome MV3 MVP) is implemented and verified on `phase-1-mvp`; Phase 2 (dashboard,
 TTS, stats, data tools) on `phase-2-dashboard`; Phase 3 Part A (two-way Anki sync) merged
 into `main` as `e60cfe1`. Phase 3 Part B (`.apkg` export) is implemented on
@@ -66,9 +75,14 @@ package and speech with installed voices remain unverified.
   `collection-logic.ts`, `stats/aggregate.ts`, `data/import-export.ts`; the UI only talks
   to the background over messages (no Dexie access). Collection rows are virtualised by
   fixed-height windowing; charts are hand-rolled SVG.
-- **Design system** (`src/ui/components`): GlassCard, HairlineButton, StatusPill, StatTile,
-  EmptyState, GlassInput, GlassSelect, ConfirmDialog, GlassPopover. `src/ui/speak.ts`
-  plays BYOK base64 audio or speaks with the browser voice.
+- **Design system** (`src/ui/components`): GlassCard (resting/hero/floating), HairlineButton,
+  StatusPill, StateBadge styling via StatusPill, StatTile, EmptyState, GlassInput,
+  GlassSelect, ConfirmDialog, GlassPopover, Modal (focus trap/Esc/backdrop), KvRow,
+  SettingRow, PickCard, PosChip, Snippet, Dropzone, ToggleSwitch, ThemeToggle, ToastHost.
+  `src/ui/theme.ts` applies `data-theme` to `<html>` from `localStorage("wh-theme")` or the
+  OS preference; `src/ui/theme.css` is the only token source (Inter + JetBrains Mono are
+  bundled WOFF2 under `public/fonts`). `src/ui/toast.svelte.ts` is the shared toast store.
+  `src/ui/speak.ts` plays BYOK base64 audio or speaks with the browser voice.
 - **TTS**: `TtsService` (BYOK → built-in, session LRU, max 24) behind `TtsPort`;
   `SpeechSynthesisTts` is a marker provider (the page owns the engine) and
   `ByokOpenAiTts` posts to `/audio/speech` (404 → `tts-unsupported`).

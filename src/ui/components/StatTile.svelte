@@ -3,15 +3,23 @@
     label,
     value,
     sub,
-  }: { label: string; value: string | number | null; sub?: string } = $props();
+    accent = false,
+    delta,
+  }: {
+    label: string;
+    value: string | number | null;
+    sub?: string;
+    accent?: boolean;
+    delta?: string;
+  } = $props();
 </script>
 
-<div class="glass-surface px-4 py-3">
-  <p class="text-[11px] uppercase tracking-wide text-[var(--glass-text-muted)]">{label}</p>
-  <p class="glass-mono mt-1 text-2xl leading-none tabular-nums">
-    {value === null ? '—' : value}
-  </p>
-  {#if sub}
-    <p class="mt-1 text-[11px] text-[var(--glass-text-muted)]">{sub}</p>
+<div class={['tile card', accent ? 'accent' : ''].filter(Boolean).join(' ')}>
+  <p class="label">{label}</p>
+  <p class="value">{value === null ? '—' : value}</p>
+  {#if delta}
+    <p class="delta">{delta}</p>
+  {:else if sub}
+    <p class="delta">{sub}</p>
   {/if}
 </div>

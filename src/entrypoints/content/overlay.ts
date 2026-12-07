@@ -32,6 +32,15 @@ export function createOverlay(actions: OverlayActions): ContentOverlay {
   shadow.appendChild(style);
 
   const container = document.createElement('div');
+  // Custom properties defined on `:root`/`html` cannot match inside a shadow tree, so the
+  // wrapper carries the palette class and the resolved theme itself.
+  container.className = 'wh-theme';
+  const darkQuery = window.matchMedia?.('(prefers-color-scheme: dark)') ?? null;
+  const syncTheme = (): void => {
+    container.dataset.theme = darkQuery?.matches ? 'dark' : 'light';
+  };
+  syncTheme();
+  darkQuery?.addEventListener?.('change', syncTheme);
   shadow.appendChild(container);
 
   const component = mount(Overlay, {
@@ -45,6 +54,7 @@ export function createOverlay(actions: OverlayActions): ContentOverlay {
     // `composedPath()` also yields Window/ShadowRoot, which are not Nodes.
     contains: (node) => node instanceof Node && (node === host || host.contains(node)),
     destroy: () => {
+      darkQuery?.removeEventListener?.('change', syncTheme);
       unmount(component as never);
       host.remove();
     },

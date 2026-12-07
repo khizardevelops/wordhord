@@ -7,11 +7,13 @@
   import { downloadFile } from '../../../shared/download';
   import { send } from '../../content/messaging';
   import { speak } from '../../../ui/speak';
+  import { toast } from '../../../ui/toast.svelte';
   import GlassCard from '../../../ui/components/GlassCard.svelte';
   import GlassInput from '../../../ui/components/GlassInput.svelte';
   import GlassSelect from '../../../ui/components/GlassSelect.svelte';
   import GlassPopover from '../../../ui/components/GlassPopover.svelte';
   import ConfirmDialog from '../../../ui/components/ConfirmDialog.svelte';
+  import Modal from '../../../ui/components/Modal.svelte';
   import HairlineButton from '../../../ui/components/HairlineButton.svelte';
   import StatusPill from '../../../ui/components/StatusPill.svelte';
   import EmptyState from '../../../ui/components/EmptyState.svelte';
@@ -60,11 +62,16 @@
     { value: 'alpha', label: 'Sort: A–Z' },
   ];
 
+  const stateCounts = $derived(
+    Object.fromEntries(
+      STATES.map((state) => [state, cards.filter((card) => card.state === state).length]),
+    ) as Record<CardState, number>,
+  );
+
   onMount(() => {
     void load();
   });
 
-  // 150 ms debounce keeps typing smooth on 5k-row collections.
   $effect(() => {
     const value = searchInput;
     const timer = setTimeout(() => {
@@ -140,6 +147,7 @@
     }
     cards = cards.map((card) => (card.id === result.value.id ? result.value : card));
     notice = 'Card updated';
+    toast('Card updated');
     editing = null;
   }
 
@@ -156,13 +164,14 @@
     cards = cards.filter((card) => !removed.has(card.id));
     selected = new Set([...selected].filter((id) => !removed.has(id)));
     notice = `Deleted ${result.value.deleted} card${result.value.deleted === 1 ? '' : 's'}`;
+    toast(notice);
     pendingDelete = null;
   }
-
 
   function exportSelected(): void {
     if (selectedCards.length === 0) return;
     downloadFile(toCsv(selectedCards), `wordhord-${profile.targetLang}-selection.csv`, 'text/csv');
+    toast(`Exported ${selectedCards.length} card${selectedCards.length === 1 ? '' : 's'}`);
   }
 
   function relativeDue(iso: string): string {
@@ -174,38 +183,23 @@
     return `${Math.round(hours / 24)}d`;
   }
 
+  function isOverdue(iso: string): boolean {
+    return new Date(iso).getTime() <= Date.now();
+  }
+
   interface SyncBadge {
     label: string;
-    className: string;
+    tone: 'warn' | 'ok' | 'err' | 'neutral';
   }
 
   function syncBadge(card: VocabCard): SyncBadge {
-    if (card.ankiSyncStatus === 'conflict-resolved') {
-      return {
-        label: 'conflict',
-        className: 'border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-300',
-      };
-    }
-    if (card.ankiSyncStatus === 'pull-pending') {
-      return {
-        label: 'pull pending',
-        className: 'border-sky-500/30 bg-sky-500/12 text-sky-700 dark:text-sky-300',
-      };
-    }
+    if (card.ankiSyncStatus === 'conflict-resolved') return { label: 'conflict', tone: 'warn' };
+    if (card.ankiSyncStatus === 'pull-pending') return { label: 'pull pending', tone: 'neutral' };
     if (card.ankiPushFailedAt || card.ankiSyncStatus === 'pending-push') {
-      return {
-        label: 'pending push',
-        className: 'border-rose-500/30 bg-rose-500/12 text-rose-700 dark:text-rose-300',
-      };
+      return { label: 'pending push', tone: 'err' };
     }
-    if (card.ankiNoteId !== null) {
-      return {
-        label: 'synced',
-        className:
-          'border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
-      };
-    }
-    return { label: '—', className: 'border-transparent text-[var(--glass-text-muted)]' };
+    if (card.ankiNoteId !== null) return { label: 'synced', tone: 'ok' };
+    return { label: '—', tone: 'neutral' };
   }
 
   async function speakCard(card: VocabCard): Promise<void> {
@@ -213,6 +207,7 @@
       await speak(card.surfaceForms[0] ?? card.lemma, profile.targetLang, settings.ttsVoiceUri);
     } catch (cause) {
       notice = cause instanceof Error ? cause.message : 'Speech failed';
+      toast(notice, 'err');
     }
   }
 
@@ -221,86 +216,78 @@
   }
 </script>
 
-<div class="flex flex-col gap-3">
-  <div class="flex flex-wrap items-end gap-2">
-    <div class="min-w-56 flex-1">
-      <GlassInput
-        label="Search"
-        type="search"
-        placeholder="lemma, surface form or translation"
-        bind:value={searchInput}
-      />
+<div class="flex flex-col gap-4">
+  <GlassCard>
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="min-w-56 flex-1">
+        <GlassInput
+          type="search"
+          placeholder="Search lemma, surface form or translation…"
+          bind:value={searchInput}
+          aria-label="Search collection"
+        />
+      </div>
+      <div class="w-44">
+        <GlassSelect
+          ariaLabel="Sort collection"
+          value={filters.sort}
+          options={SORT_OPTIONS}
+          onchange={(event) =>
+            (filters = { ...filters, sort: (event.currentTarget as HTMLSelectElement).value as SortKey })}
+        />
+      </div>
+      <HairlineButton onclick={exportSelected} disabled={selectedCards.length === 0}>
+        Export CSV ({selectedCards.length})
+      </HairlineButton>
+      <HairlineButton
+        variant="danger"
+        disabled={selectedCards.length === 0}
+        onclick={() => (pendingDelete = [...selected])}
+      >
+        Delete
+      </HairlineButton>
     </div>
-    <div class="w-40">
-      <GlassSelect
-        label="Sort"
-        value={filters.sort}
-        options={SORT_OPTIONS}
-        onchange={(event) =>
-          (filters = { ...filters, sort: (event.currentTarget as HTMLSelectElement).value as SortKey })}
-      />
-    </div>
-    <HairlineButton onclick={exportSelected} disabled={selectedCards.length === 0}>
-      Export CSV ({selectedCards.length})
-    </HairlineButton>
-    <HairlineButton
-      variant="danger"
-      disabled={selectedCards.length === 0}
-      onclick={() => (pendingDelete = [...selected])}
-    >
-      Delete selected
-    </HairlineButton>
-  </div>
 
-  <div class="flex flex-wrap items-center gap-1.5">
-    {#each STATES as state (state)}
-      <button
-        type="button"
-        class={[
-          'glass-focus rounded-full border px-2.5 py-1 text-[11px] transition',
-          filters.states.includes(state)
-            ? 'border-[var(--glass-text)] bg-[var(--glass-text)] text-[var(--glass-bg)]'
-            : 'border-[var(--glass-border)] text-[var(--glass-text-muted)]',
-        ].join(' ')}
-        aria-pressed={filters.states.includes(state)}
-        onclick={() => toggleState(state)}
-      >
-        {state}
-      </button>
-    {/each}
-    <span class="mx-1 h-4 w-px bg-[var(--glass-border)]"></span>
-    {#each POS_VALUES as pos (pos)}
-      <button
-        type="button"
-        class={[
-          'glass-focus rounded-full border px-2.5 py-1 text-[11px] transition',
-          filters.positions.includes(pos)
-            ? 'border-[var(--glass-text)] bg-[var(--glass-text)] text-[var(--glass-bg)]'
-            : 'border-[var(--glass-border)] text-[var(--glass-text-muted)]',
-        ].join(' ')}
-        aria-pressed={filters.positions.includes(pos)}
-        onclick={() => togglePos(pos)}
-      >
-        {pos}
-      </button>
-    {/each}
-    <span class="glass-mono ml-auto text-[11px] text-[var(--glass-text-muted)]">
-      {visible.length} / {cards.length}
-    </span>
-  </div>
+    <div class="chips mt-4">
+      {#each STATES as state (state)}
+        <button
+          type="button"
+          class={['chip', filters.states.includes(state) ? 'active' : '', 'glass-focus'].join(' ')}
+          aria-pressed={filters.states.includes(state)}
+          onclick={() => toggleState(state)}
+        >
+          {state}
+          <span class="n">{stateCounts[state]}</span>
+        </button>
+      {/each}
+      <span class="mx-1 h-5 w-px self-center bg-[var(--border)]"></span>
+      {#each POS_VALUES as pos (pos)}
+        <button
+          type="button"
+          class={['chip', filters.positions.includes(pos) ? 'active' : '', 'glass-focus'].join(' ')}
+          aria-pressed={filters.positions.includes(pos)}
+          onclick={() => togglePos(pos)}
+        >
+          {pos}
+        </button>
+      {/each}
+      <span class="spacer"></span>
+      <span class="mono self-center text-[11px] text-[var(--fg-faint)]">
+        {visible.length} / {cards.length}
+      </span>
+    </div>
+  </GlassCard>
 
   {#if error}
-    <p class="rounded-lg bg-rose-500/10 px-3 py-2 text-[12px] text-rose-600 dark:text-rose-300">
-      {error}
-    </p>
+    <p class="pill err" role="alert">{error}</p>
   {/if}
   {#if notice}
-    <p class="text-[11px] text-[var(--glass-text-muted)]">{notice}</p>
+    <p class="text-[11px] text-[var(--fg-muted)]">{notice}</p>
   {/if}
 
-  <GlassCard padded={false}>
+  <GlassCard padded={false} class="table-wrap">
     {#if loading}
-      <p class="p-5 text-[13px] text-[var(--glass-text-muted)]">Loading collection…</p>
+      <p class="p-5 text-[13px] text-[var(--fg-muted)]">Loading collection…</p>
     {:else if cards.length === 0}
       <EmptyState
         title="Your collection is empty"
@@ -323,9 +310,7 @@
     {:else}
       <div class="overflow-x-auto">
         <div class="min-w-[900px]">
-          <div
-            class="grid grid-cols-[32px_1.1fr_0.6fr_1.4fr_0.7fr_0.7fr_0.45fr_0.9fr_0.6fr_0.8fr] items-center gap-2 border-b border-[var(--glass-border)] px-3 py-2 text-[10px] uppercase tracking-wide text-[var(--glass-text-muted)]"
-          >
+          <div class="tbl-head">
             <input
               type="checkbox"
               aria-label="Select all visible cards"
@@ -334,10 +319,10 @@
             />
             <span>Word</span>
             <span>Pos</span>
-            <span>Translations</span>
+            <span>Meaning</span>
             <span>State</span>
             <span>Due</span>
-            <span>Reviews</span>
+            <span>Rev</span>
             <span>Source</span>
             <span>Edited</span>
             <span>Sync</span>
@@ -352,7 +337,7 @@
               {#each slice.rows as card, index (card.id)}
                 {@const badge = syncBadge(card)}
                 <div
-                  class="absolute left-0 right-0 grid grid-cols-[32px_1.1fr_0.6fr_1.4fr_0.7fr_0.7fr_0.45fr_0.9fr_0.6fr_0.8fr] cursor-pointer items-center gap-2 border-b border-[var(--glass-border)]/50 px-3 text-[12px] hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
+                  class="tbl-row absolute left-0 right-0"
                   style={`top: ${(slice.start + index) * ROW_HEIGHT}px; height: ${ROW_HEIGHT}px;`}
                   role="button"
                   tabindex="0"
@@ -368,29 +353,39 @@
                     onclick={(event) => event.stopPropagation()}
                     onchange={() => toggleSelected(card.id)}
                   />
-                  <span class="truncate font-medium">{card.lemma}</span>
-                  <span class="text-[var(--glass-text-muted)]">{card.pos}</span>
-                  <span class="truncate text-[var(--glass-text-muted)]">
-                    {card.translations.join(', ')}
+                  <span class="word truncate">
+                    {card.lemma}
+                    {#if card.surfaceForms.length > 0}
+                      <span class="mono block truncate text-[10.5px] font-normal text-[var(--fg-faint)]">
+                        {card.surfaceForms.join(' · ')}
+                      </span>
+                    {/if}
                   </span>
+                  <span class="mono text-[11px] text-[var(--fg-muted)]">{card.pos}</span>
+                  <span class="truncate text-[var(--fg-muted)]">{card.translations.join(', ')}</span>
                   <StatusPill state={card.state} />
-                  <span class="glass-mono" title={new Date(card.fsrs.due).toLocaleString()}>
+                  <span
+                    class={['due mono', isOverdue(card.fsrs.due) ? 'overdue' : ''].join(' ')}
+                    title={new Date(card.fsrs.due).toLocaleString()}
+                  >
                     {relativeDue(card.fsrs.due)}
                   </span>
-                  <span class="glass-mono">{card.fsrs.reps}</span>
-                  <span class="truncate text-[var(--glass-text-muted)]">
+                  <span class="mono text-[12.5px]">{card.fsrs.reps}</span>
+                  <span class="src truncate">
                     {card.context.sourceTitle || card.context.sourceUrl || '—'}
                   </span>
-                  <span class="glass-mono text-[var(--glass-text-muted)]">
+                  <span class="mono text-[11px] text-[var(--fg-faint)]">
                     {new Date(card.updatedAt).toLocaleDateString()}
                   </span>
                   <span class="truncate">
                     <span
                       class={[
-                        'glass-mono inline-flex items-center rounded-full border px-1.5 py-[1px] text-[9px] uppercase tracking-wide',
-                        badge.className,
+                        'pill',
+                        badge.tone === 'ok' ? 'ok' : badge.tone === 'warn' ? 'warn' : badge.tone === 'err' ? 'err' : '',
+                        'mono',
                       ].join(' ')}
                     >
+                      {#if badge.tone !== 'neutral'}<span class="dot"></span>{/if}
                       {badge.label}
                     </span>
                   </span>
@@ -400,47 +395,40 @@
           </div>
         </div>
       </div>
+      <div class="flex items-center justify-between border-t border-[var(--border)] px-4 py-3">
+        <span class="mono text-[11.5px] text-[var(--fg-faint)]">
+          showing {slice.rows.length} of {visible.length}
+        </span>
+        <span class="mono text-[11.5px] text-[var(--fg-faint)]">
+          scroll to browse · {selected.size} selected
+        </span>
+      </div>
     {/if}
   </GlassCard>
 </div>
 
-{#if editing}
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-    <button
-      type="button"
-      aria-label="Close editor"
-      class="absolute inset-0 cursor-default bg-black/30 backdrop-blur-[2px]"
-      onclick={() => (editing = null)}
-    ></button>
-    <div role="dialog" aria-modal="true" aria-label="Edit card" class="glass-surface relative z-10 w-full max-w-lg p-5">
-      <h2 class="text-[15px] font-semibold">Edit “{editing.lemma}”</h2>
-      <div class="mt-3 flex flex-col gap-3">
-        <label class="flex flex-col gap-1 text-[12px]">
-          <span class="text-[var(--glass-text-muted)]">Translations (one per line, ranked)</span>
-          <textarea
-            bind:value={editTranslations}
-            rows="3"
-            class="glass-focus w-full rounded-lg border border-[var(--glass-border)] bg-white/40 px-3 py-1.5 text-[13px] outline-none dark:bg-black/20"
-          ></textarea>
-        </label>
-        <GlassSelect
-          label="Part of speech"
-          value={editPos}
-          options={POS_VALUES.map((pos) => ({ value: pos, label: pos }))}
-          onchange={(event) => (editPos = (event.currentTarget as HTMLSelectElement).value as Pos)}
-        />
-        <GlassInput label="Sense note" bind:value={editSenseNote} placeholder="optional" />
-        <GlassInput label="Context sentence" bind:value={editSentence} />
-      </div>
-      <div class="mt-4 flex justify-end gap-2">
-        <HairlineButton onclick={() => (editing = null)}>Cancel</HairlineButton>
-        <HairlineButton variant="primary" disabled={savingEdit} onclick={saveEdit}>
-          {savingEdit ? 'Saving…' : 'Save changes'}
-        </HairlineButton>
-      </div>
-    </div>
+<Modal open={editing !== null} title={`Edit “${editing?.lemma ?? ''}”`} onclose={() => (editing = null)}>
+  <div class="flex flex-col gap-3">
+    <label class="field">
+      <span>Translations (one per line, ranked)</span>
+      <textarea bind:value={editTranslations} rows="3" class="input glass-focus"></textarea>
+    </label>
+    <GlassSelect
+      label="Part of speech"
+      value={editPos}
+      options={POS_VALUES.map((pos) => ({ value: pos, label: pos }))}
+      onchange={(event) => (editPos = (event.currentTarget as HTMLSelectElement).value as Pos)}
+    />
+    <GlassInput label="Sense note" bind:value={editSenseNote} placeholder="optional" />
+    <GlassInput label="Context sentence" bind:value={editSentence} />
   </div>
-{/if}
+  <div class="actions">
+    <HairlineButton onclick={() => (editing = null)}>Cancel</HairlineButton>
+    <HairlineButton variant="primary" disabled={savingEdit} onclick={saveEdit}>
+      {savingEdit ? 'Saving…' : 'Save changes'}
+    </HairlineButton>
+  </div>
+</Modal>
 
 <ConfirmDialog
   open={pendingDelete !== null}
@@ -454,25 +442,28 @@
 />
 
 {#if preview}
-  <GlassPopover
-    open
-    x={preview.x}
-    y={preview.y}
-    onclose={() => (preview = null)}
-  >
+  <GlassPopover open x={preview.x} y={preview.y} onclose={() => (preview = null)}>
     <div class="flex items-start justify-between gap-2">
       <div>
-        <p class="text-[14px] font-semibold">{preview.card.lemma}</p>
-        <p class="text-[11px] text-[var(--glass-text-muted)]">
-          {preview.card.pos} · {preview.card.state}
+        <p class="text-[15px] font-bold">{preview.card.lemma}</p>
+        <p class="mt-1 flex items-center gap-1.5">
+          <span class="pos-chip">{preview.card.pos}</span>
+          <StatusPill state={preview.card.state} />
         </p>
       </div>
-      <HairlineButton onclick={() => speakCard(preview!.card)}>Speak</HairlineButton>
+      <HairlineButton size="sm" onclick={() => speakCard(preview!.card)}>Speak</HairlineButton>
     </div>
-    <p class="mt-2 text-[12px]">{preview.card.context.sentence || 'No context captured.'}</p>
+    {#if preview.card.translations.length > 0}
+      <p class="mt-2 text-[13px]">{preview.card.translations.join(' · ')}</p>
+    {/if}
+    <p class="preview-sent mt-2 border-l-[3px] border-[var(--border-strong)] pl-2.5 text-[13px] leading-relaxed text-[var(--fg-muted)]">
+      {preview.card.context.sentence || 'No context captured.'}
+    </p>
+    <div class="kv"><span class="k">First seen</span><span class="v mono">{new Date(preview.card.createdAt).toLocaleDateString()}</span></div>
+    <div class="kv"><span class="k">Reviews</span><span class="v mono">{preview.card.fsrs.reps}</span></div>
     {#if preview.card.context.sourceUrl}
       <a
-        class="mt-2 block truncate text-[11px] text-blue-600 hover:underline dark:text-blue-400"
+        class="mono mt-2 block truncate text-[11px] text-[var(--fg-faint)] hover:text-[var(--fg)] hover:underline"
         href={preview.card.context.sourceUrl}
         target="_blank"
         rel="noreferrer"
@@ -481,9 +472,10 @@
       </a>
     {/if}
     <div class="mt-3 flex gap-2">
-      <HairlineButton variant="primary" onclick={() => beginEdit(preview!.card)}>Edit</HairlineButton>
-      <HairlineButton variant="danger" onclick={() => (pendingDelete = [preview!.card.id])}>
-        Delete
+      <HairlineButton variant="primary" size="sm" onclick={() => beginEdit(preview!.card)}>Edit</HairlineButton>
+      <HairlineButton size="sm" onclick={() => speakCard(preview!.card)}>Speak</HairlineButton>
+      <HairlineButton size="sm" variant="danger" onclick={() => (pendingDelete = [preview!.card.id])}>
+        Forget
       </HairlineButton>
     </div>
   </GlassPopover>

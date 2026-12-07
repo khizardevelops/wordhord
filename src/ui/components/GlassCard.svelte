@@ -1,13 +1,33 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
+  type Elevation = 'resting' | 'hero' | 'floating';
+
   let {
     children,
     class: className = '',
     padded = true,
-  }: { children: Snippet; class?: string; padded?: boolean } = $props();
+    elevation = 'resting',
+    hoverable = false,
+  }: {
+    children: Snippet;
+    class?: string;
+    padded?: boolean;
+    elevation?: Elevation;
+    hoverable?: boolean;
+  } = $props();
+
+  const ELEVATION: Record<Elevation, string> = {
+    resting: 'card',
+    hero: 'card stage',
+    floating: 'card floating',
+  };
 </script>
 
-<section class={['glass-surface', padded ? 'p-5' : '', className].filter(Boolean).join(' ')}>
+<section
+  class={[ELEVATION[elevation], padded ? 'pad' : '', hoverable ? 'hoverable' : '', className]
+    .filter(Boolean)
+    .join(' ')}
+>
   {@render children()}
 </section>

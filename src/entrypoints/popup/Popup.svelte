@@ -117,9 +117,7 @@
   </header>
 
   {#if error}
-    <p class="mb-2 rounded-md bg-rose-500/10 px-2 py-1 text-[12px] text-rose-600 dark:text-rose-300">
-      {error}
-    </p>
+    <p class="pill err mb-2 w-full" role="alert"><span class="dot"></span>{error}</p>
   {/if}
 
   {#if loading}
@@ -147,8 +145,8 @@
         <span class="truncate text-[12px]">{hostname}</span>
         <span
           class="glass-mono ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px] {siteEnabled
-            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-            : 'bg-black/10 text-[var(--glass-text-muted)]'}"
+            ? 'bg-[var(--ok-soft)] text-[var(--ok)]'
+            : 'bg-[var(--glass-inset)] text-[var(--glass-text-muted)]'}"
         >
           {siteEnabled ? 'on' : 'off'}
         </span>
@@ -163,10 +161,13 @@
       <span class="text-[12px]">{ankiLabel}</span>
       <span
         class="h-2 w-2 rounded-full"
-        class:bg-emerald-500={anki.status === 'ok' && anki.noteModelPresent}
-        class:bg-amber-500={anki.status === 'ok' && !anki.noteModelPresent}
-        class:bg-rose-500={anki.status === 'cors' || anki.status === 'down'}
-        class:bg-slate-400={anki.status === 'unknown'}
+        style={`background: ${anki.status === 'ok' && anki.noteModelPresent
+          ? 'var(--ok)'
+          : anki.status === 'ok'
+            ? 'var(--warn)'
+            : anki.status === 'cors' || anki.status === 'down'
+              ? 'var(--danger)'
+              : 'var(--fg-faint)'};`}
       ></span>
     </button>
 
