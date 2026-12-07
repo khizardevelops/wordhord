@@ -59,6 +59,39 @@ Record settled decisions and the reasoning behind them.
 - **Import/export redaction lives in the dashboard.** The file carries settings with every
   `apiKey` blanked and `redacted: true`; importing restores non-secret settings and keeps
   the local keys.
+- **Anki `mod` is the review timestamp.** AnkiConnect's `cardsInfo` does not expose a
+  timestamped `due` for review cards, so `mod` (Unix seconds) is the newest-review proxy
+  and due is reconstructed as `mod + interval * 86400`; both are documented approximations.
+- **Conflict ties go to Anki.** Latest review timestamp wins FSRS state; equal timestamps
+  prefer the Anki side. Content merges LWW by `updatedAt`, also preferring Anki on a tie.
+- **No fabricated Anki reviews.** Wordhord review grades only update note fields unless the
+  profile explicitly enables `adoptSchedule`, which is the sole path that calls
+  `setSpecificValueOfCard`.
+- **`origin` is required on `VocabCard`** (`web | anki | import`) so pulled and imported
+  cards are distinguishable; the Dexie repository normalizes legacy rows to `import`.
+- **Sync runs on `chrome.alarms`**, 5 min while a content script reported activity in the
+  last 10 min and 30 min otherwise. Failed polls are caught and reported, never unhandled.
+- **Presets carry no model ids.** `llama-3.3-70b-versatile` was rejected with
+  `model_not_found` on the user's Groq account and the replacement guesses were equally
+  unverifiable, so hardcoded lists were removed outright: the model suggestions are exactly
+  the provider's `GET /models` answer for the user's key. A spec asserts presets contain
+  only `id`, `label` and `baseUrl`, so a fabricated list cannot creep back in.
+- **Speech offers OpenAI and Custom only** (`BYOK_TTS_PRESETS`). The other presets are chat
+  models with no `/audio/speech` endpoint, so offering them only produced a predictable
+  "unsupported" error. Speech has its own model defaults (`gpt-4o-mini-tts`, `tts-1`,
+  `tts-1-hd`) because the shared preset model is a chat model.
+- **Options page favours guidance over a bare form**: sticky section nav, one-line
+  descriptions, a current-provider summary, show/hide for the key draft, and inline delete
+  confirmation instead of a blocking `window.confirm`.
+- **Settings are dropdown-first**: languages come from `options/language-options.ts`, decks
+  from the Anki status response, providers from the preset list, and models from a
+  `<datalist>` holding the preset's suggestions, any models fetched from the provider, and
+  the current value. Free typing stays possible (BCP-47 tags and model ids are open-ended),
+  so `<datalist>` is used rather than a closed `<select>`.
+- **Provider model lists are fetched in the background** (`ListProviderModels` →
+  `adapters/translation/provider-models.ts` → `GET {baseUrl}/models`). Only the background
+  performs network I/O; the options page requests the origin permission first and shows a
+  "Loaded N models" status. Presets show the base URL read-only; only Custom exposes it.
 
 ## Rejected Options
 

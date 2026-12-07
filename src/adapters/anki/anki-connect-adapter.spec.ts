@@ -163,6 +163,8 @@ describe('AnkiConnectAdapter', () => {
             SourceURL: { value: 'https://example.com' },
             PartOfSpeech: { value: 'noun' },
           },
+          cards: [70],
+          tags: ['wordhord'],
         },
       ]),
     );
@@ -176,7 +178,92 @@ describe('AnkiConnectAdapter', () => {
         contextSentence: 'El banco.',
         sourceUrl: 'https://example.com',
         partOfSpeech: 'noun',
+        cards: [70],
+        tags: ['wordhord'],
       },
     ]);
+  });
+
+  it('queries every note in a deck', async () => {
+    const fetchMock = captureFetch(() => envelope([1, 2]));
+    const adapter = new AnkiConnectAdapter(ENDPOINT, fetchMock as unknown as typeof fetch);
+
+    expect(await adapter.findNotesInDeck('LanguageImmersion::es')).toEqual([1, 2]);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const body = JSON.parse(String(init.body)) as { action: string; params: { query: string } };
+    expect(body.action).toBe('findNotes');
+    expect(body.params.query).toBe('deck:"LanguageImmersion::es"');
+  });
+
+  it('maps cardsInfo scheduling fields', async () => {
+    const fetchMock = captureFetch(() =>
+      envelope([
+        {
+          cardId: 70,
+          note: 7,
+          deckName: 'LanguageImmersion::es',
+          queue: 2,
+          type: 2,
+          due: 123,
+          interval: 9,
+          reps: 4,
+          lapses: 1,
+          mod: 1_700_000_000,
+        },
+      ]),
+    );
+    const adapter = new AnkiConnectAdapter(ENDPOINT, fetchMock as unknown as typeof fetch);
+
+    expect(await adapter.cardsInfo([70])).toEqual([
+      {
+        cardId: 70,
+        noteId: 7,
+        deckName: 'LanguageImmersion::es',
+        queue: 2,
+        type: 2,
+        due: 123,
+        interval: 9,
+        reps: 4,
+        lapses: 1,
+        mod: 1_700_000_000,
+      },
+    ]);
+  });
+
+  it('updates note fields without creating a review', async () => {
+    const fetchMock = captureFetch(() => envelope(null));
+    const adapter = new AnkiConnectAdapter(ENDPOINT, fetchMock as unknown as typeof fetch);
+
+    await adapter.updateNoteFields(7, { Back: 'banco; banca' });
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const body = JSON.parse(String(init.body)) as { action: string; params: unknown };
+    expect(body.action).toBe('updateNoteFields');
+    expect(body.params).toEqual({
+      note: { id: 7, fields: { Back: 'banco; banca' } },
+    });
+  });
+
+  it('adds tags and sets card values through their AnkiConnect actions', async () => {
+    const fetchMock = captureFetch(() => envelope(null));
+    const adapter = new AnkiConnectAdapter(ENDPOINT, fetchMock as unknown as typeof fetch);
+
+    await adapter.addNoteTags([7, 8], ['wordhord']);
+    await adapter.setSpecificValueOfCard(70, ['due', 'ivl'], ['3', '9']);
+
+    const bodies = fetchMock.mock.calls.map((call) => {
+      const init = call[1] as RequestInit;
+      return JSON.parse(String(init.body)) as { action: string; params: unknown };
+    });
+    expect(bodies[0]).toEqual({
+      action: 'addTags',
+      version: 6,
+      params: { notes: [7, 8], tags: 'wordhord' },
+    });
+    expect(bodies[1]).toEqual({
+      action: 'setSpecificValueOfCard',
+      version: 6,
+      params: { card: 70, keys: ['due', 'ivl'], newValues: ['3', '9'] },
+    });
   });
 });

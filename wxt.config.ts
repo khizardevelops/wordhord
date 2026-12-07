@@ -15,9 +15,9 @@ export default defineConfig({
     name: 'Wordhord',
     description:
       'Local-first language immersion: highlight saved vocabulary, translate selections, and review with FSRS.',
-    // `offscreen` and `alarms` are deliberately absent: v1 needs neither DOM-dependent
-    // background APIs nor polling.
-    permissions: ['storage', 'activeTab'],
+    // `alarms` drives Phase 3's adaptive Anki polling. `offscreen` stays absent:
+    // speechSynthesis runs in the requesting page, not the service worker.
+    permissions: ['storage', 'activeTab', 'alarms'],
     // AnkiConnect is the only fixed-price host permission. Everything else (BYOK
     // providers) is requested per-origin via optional host permissions.
     host_permissions: ['http://127.0.0.1:8765/*'],

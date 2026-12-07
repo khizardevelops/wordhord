@@ -30,6 +30,7 @@ function makeCard(overrides: Partial<VocabCard> = {}): VocabCard {
     state: 'New',
     fsrs: newFsrsData(NOW),
     ankiNoteId: null,
+    origin: 'web',
     createdAt: NOW.toISOString(),
     updatedAt: NOW.toISOString(),
     ...overrides,

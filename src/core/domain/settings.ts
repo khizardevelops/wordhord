@@ -54,29 +54,32 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
 };
 
 export interface ByokProviderPreset {
-  id: 'openai' | 'deepseek' | 'openrouter' | 'custom';
+  id: 'openai' | 'deepseek' | 'groq' | 'openrouter' | 'custom';
   label: string;
   baseUrl: string;
-  model: string;
 }
 
-/** Provider presets shown in the options dropdown. */
+/**
+ * Provider presets shown in the options dropdown. Presets deliberately carry no model ids:
+ * model availability differs per account and provider catalogue, so the options page asks
+ * the provider for `GET /models` with the user's key and offers only that answer.
+ */
 export const BYOK_PRESETS: readonly ByokProviderPreset[] = [
-  { id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
-  {
-    id: 'deepseek',
-    label: 'DeepSeek',
-    baseUrl: 'https://api.deepseek.com/v1',
-    model: 'deepseek-chat',
-  },
-  {
-    id: 'openrouter',
-    label: 'OpenRouter',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    model: 'openai/gpt-4o-mini',
-  },
-  { id: 'custom', label: 'Custom (OpenAI-compatible)', baseUrl: '', model: '' },
+  { id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
+  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1' },
+  { id: 'groq', label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1' },
+  { id: 'openrouter', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1' },
+  { id: 'custom', label: 'Custom (OpenAI-compatible)', baseUrl: '' },
 ];
+
+/**
+ * Speech providers. Of the chat presets only OpenAI exposes an `/audio/speech` endpoint;
+ * everything else is still reachable through Custom, but offering it would only produce a
+ * predictable "unsupported" error.
+ */
+export const BYOK_TTS_PRESETS: readonly ByokProviderPreset[] = BYOK_PRESETS.filter(
+  (preset) => preset.id === 'openai' || preset.id === 'custom',
+);
 
 const URL_PATTERN = /^https:\/\/[^\s/]+(?:\/[^\s]*)?$/;
 

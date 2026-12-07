@@ -146,6 +146,7 @@ export class SaveCardService {
           state: 'New',
           fsrs: newFsrsData(now),
           ankiNoteId: null,
+          origin: 'web',
           ankiPushFailedAt: null,
           createdAt: nowIso,
           updatedAt: nowIso,

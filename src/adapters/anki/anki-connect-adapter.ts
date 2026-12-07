@@ -1,6 +1,7 @@
 import {
   ANKI_MODEL_FIELDS,
   ANKI_MODEL_NAME,
+  type AnkiCardInfo,
   type AnkiConnectionStatus,
   type AnkiNoteInfo,
   type NewAnkiNote,
@@ -94,6 +95,12 @@ export class AnkiConnectAdapter implements AnkiGatewayPort {
     return Array.isArray(ids) ? ids : [];
   }
 
+  async findNotesInDeck(deck: string): Promise<number[]> {
+    const query = `deck:"${escapeQueryValue(deck)}"`;
+    const ids = await this.invoke<number[]>('findNotes', { query });
+    return Array.isArray(ids) ? ids : [];
+  }
+
   async canAddNotes(deck: string, fronts: string[]): Promise<boolean[]> {
     const notes = fronts.map((front) =>
       noteToPayload({
@@ -124,7 +131,12 @@ export class AnkiConnectAdapter implements AnkiGatewayPort {
 
   async notesInfo(ids: number[]): Promise<AnkiNoteInfo[]> {
     const raw = await this.invoke<
-      Array<{ noteId: number; fields: Record<string, { value: string }> }>
+      Array<{
+        noteId: number;
+        fields: Record<string, { value: string }>;
+        cards?: number[];
+        tags?: string[];
+      }>
     >('notesInfo', { notes: ids });
 
     return (Array.isArray(raw) ? raw : []).map((note) => ({
@@ -134,7 +146,59 @@ export class AnkiConnectAdapter implements AnkiGatewayPort {
       contextSentence: note.fields.ContextSentence?.value ?? '',
       sourceUrl: note.fields.SourceURL?.value ?? '',
       partOfSpeech: note.fields.PartOfSpeech?.value ?? '',
+      cards: Array.isArray(note.cards) ? note.cards : [],
+      tags: Array.isArray(note.tags) ? note.tags : [],
     }));
+  }
+
+  async cardsInfo(ids: number[]): Promise<AnkiCardInfo[]> {
+    const raw = await this.invoke<
+      Array<{
+        cardId: number;
+        note: number;
+        deckName: string;
+        queue: number;
+        type: number;
+        due: number;
+        interval: number;
+        reps: number;
+        lapses: number;
+        mod: number;
+      }>
+    >('cardsInfo', { cards: ids });
+
+    return (Array.isArray(raw) ? raw : []).map((card) => ({
+      cardId: card.cardId,
+      noteId: card.note,
+      deckName: card.deckName,
+      queue: card.queue,
+      type: card.type,
+      due: card.due,
+      interval: card.interval,
+      reps: card.reps,
+      lapses: card.lapses,
+      mod: card.mod,
+    }));
+  }
+
+  async updateNoteFields(noteId: number, fields: Record<string, string>): Promise<void> {
+    await this.invoke('updateNoteFields', { note: { id: noteId, fields } });
+  }
+
+  async addNoteTags(noteIds: number[], tags: string[]): Promise<void> {
+    await this.invoke('addTags', { notes: noteIds, tags: tags.join(' ') });
+  }
+
+  async setSpecificValueOfCard(
+    cardId: number,
+    keys: string[],
+    newValues: string[],
+  ): Promise<void> {
+    await this.invoke('setSpecificValueOfCard', {
+      card: cardId,
+      keys,
+      newValues,
+    });
   }
 
   async deckNames(): Promise<string[]> {

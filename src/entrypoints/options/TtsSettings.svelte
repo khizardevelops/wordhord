@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import type { ByokProviderConfig, ExtensionSettings } from '../../core/domain/settings';
   import {
-    BYOK_PRESETS,
+    BYOK_TTS_PRESETS,
     DEFAULT_SETTINGS,
     providerOriginPattern,
   } from '../../core/domain/settings';
@@ -38,6 +38,15 @@
   let model = $state('gpt-4o-mini-tts');
   let keyField = $state(emptyApiKeyField());
   let errors = $state<ByokFieldErrors>({});
+  let revealKey = $state(false);
+
+  const TTS_MODELS: Record<string, readonly string[]> = {
+    openai: ['gpt-4o-mini-tts', 'tts-1', 'tts-1-hd'],
+    custom: [],
+  };
+  const modelSuggestions = $derived(
+    Array.from(new Set([...(TTS_MODELS[presetId] ?? []), ...(model ? [model] : [])])),
+  );
 
   onMount(async () => {
     const [settingsResult, profilesResult] = await Promise.all([
@@ -53,7 +62,8 @@
         label = byok.label;
         baseUrl = byok.baseUrl;
         model = byok.model;
-        presetId = BYOK_PRESETS.find((preset) => preset.baseUrl === byok.baseUrl)?.id ?? 'custom';
+        presetId =
+          BYOK_TTS_PRESETS.find((preset) => preset.baseUrl === byok.baseUrl)?.id ?? 'custom';
         keyField = emptyApiKeyField(byok.apiKey);
       }
     }
@@ -62,7 +72,8 @@
       : null;
     if (active) {
       targetLang = active.targetLang;
-      testText = active.targetLang === 'es' ? 'Hola, esta es una prueba de voz.' : 'This is a voice test.';
+      testText =
+        active.targetLang === 'es' ? 'Hola, esta es una prueba de voz.' : 'This is a voice test.';
     }
     await loadVoices();
   });
@@ -102,10 +113,16 @@
       label,
       extraHeaders: settings.byok.tts?.extraHeaders,
     });
+    revealKey = false;
     if (applied) {
       label = applied.label;
       baseUrl = applied.baseUrl;
-      model = applied.model;
+      // Presets carry no model ids; speech uses its own audio-model defaults.
+      model = TTS_MODELS[presetId]?.[0] ?? applied.model;
+    } else {
+      label = 'Custom';
+      baseUrl = '';
+      model = '';
     }
   }
 
@@ -122,7 +139,11 @@
     const pattern = providerOriginPattern(baseUrl);
     if (pattern) {
       try {
-        await chrome.permissions.request({ origins: [pattern] });
+        const granted = await chrome.permissions.request({ origins: [pattern] });
+        if (!granted) {
+          errors = { baseUrl: `Wordhord needs permission for ${pattern}` };
+          return;
+        }
       } catch {
         errors = { baseUrl: 'Chrome refused the permission request' };
         return;
@@ -139,6 +160,7 @@
     busy = false;
     if (result.ok) {
       settings = result.value;
+      revealKey = false;
       status = `${config.label} saved for speech`;
     } else {
       status = result.error.message;
@@ -163,7 +185,7 @@
   }
 </script>
 
-<section class="glass-surface mb-6 p-4">
+<section id="speech" class="glass-surface mb-6 scroll-mt-24 p-4">
   <h2 class="mb-3 text-[15px] font-semibold">Speech</h2>
 
   <label class="mb-3 flex items-center gap-2 text-[13px]">
@@ -191,10 +213,9 @@
   <div class="rounded-lg border border-[var(--glass-border)] p-3">
     <h3 class="mb-2 text-[13px] font-medium">Bring your own speech provider</h3>
     <p class="mb-3 text-[11px] text-[var(--glass-text-muted)]">
-      Any OpenAI-compatible <span class="glass-mono">/audio/speech</span> endpoint. Chat-only
-      providers such as DeepSeek and OpenRouter do not serve audio and will be reported as
-      unsupported — that is a provider limit, not a Wordhord bug. The key stays in this browser
-      profile.
+      Any OpenAI-compatible <span class="glass-mono">/audio/speech</span> endpoint. Chat-only providers
+      such as DeepSeek and OpenRouter do not serve audio and will be reported as unsupported — that is
+      a provider limit, not a Wordhord bug. The key stays in this browser profile.
     </p>
 
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -205,16 +226,50 @@
           value={presetId}
           onchange={onPresetChange}
         >
-          {#each BYOK_PRESETS as preset (preset.id)}
+          {#each BYOK_TTS_PRESETS as preset (preset.id)}
             <option value={preset.id}>{preset.label}</option>
           {/each}
         </select>
       </label>
 
-      <GlassInput label="Label" bind:value={label} />
+      {#if presetId === 'custom'}
+        <GlassInput label="Provider name" bind:value={label} />
+        <GlassInput
+          label="Base URL"
+          bind:value={baseUrl}
+          placeholder="https://api.example.com/v1"
+        />
+        {#if errors.baseUrl}
+          <span class="text-[11px] text-rose-600 sm:col-span-2">{errors.baseUrl}</span>
+        {/if}
+      {:else}
+        <div class="text-[11px] text-[var(--glass-text-muted)] sm:col-span-2">
+          Endpoint
+          <p
+            class="glass-mono mt-1 truncate rounded-md border border-[var(--glass-border)] px-2 py-1 text-[12px]"
+          >
+            {baseUrl}
+          </p>
+        </div>
+      {/if}
 
-      <GlassInput label="Base URL" bind:value={baseUrl} placeholder="https://api.openai.com/v1" />
-      <GlassInput label="Model" bind:value={model} placeholder="gpt-4o-mini-tts" />
+      <label class="text-[11px] text-[var(--glass-text-muted)] sm:col-span-2">
+        Model
+        <input
+          class="glass-focus mt-1 w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
+          list="tts-models"
+          bind:value={model}
+          placeholder="gpt-4o-mini-tts"
+        />
+        <datalist id="tts-models">
+          {#each modelSuggestions as modelId (modelId)}
+            <option value={modelId}></option>
+          {/each}
+        </datalist>
+        <span class="mt-1 block text-[10px] text-[var(--glass-text-muted)]">
+          Pick from the list or type a model id your endpoint serves.
+        </span>
+      </label>
 
       <label class="text-[11px] text-[var(--glass-text-muted)] sm:col-span-2">
         API key
@@ -222,12 +277,24 @@
           {#if keyField.editing}
             <input
               class="glass-focus w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"
-              type="password"
+              type={revealKey ? 'text' : 'password'}
               autocomplete="off"
               value={keyField.draft}
+              placeholder="paste key"
               oninput={(event) =>
-                (keyField = { ...keyField, draft: (event.currentTarget as HTMLInputElement).value })}
+                (keyField = {
+                  ...keyField,
+                  draft: (event.currentTarget as HTMLInputElement).value,
+                })}
             />
+            <button
+              type="button"
+              class="glass-focus rounded-md border border-[var(--glass-border)] px-2 py-1 text-[12px]"
+              aria-pressed={revealKey}
+              onclick={() => (revealKey = !revealKey)}
+            >
+              {revealKey ? 'Hide' : 'Show'}
+            </button>
           {:else}
             <input
               class="glass-focus w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[13px]"

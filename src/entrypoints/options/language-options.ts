@@ -1,0 +1,56 @@
+export interface LanguageOption {
+  code: string;
+  label: string;
+}
+
+/**
+ * Common BCP-47 tags offered as suggestions. The profile form still validates the value,
+ * so a user can type any tag that is missing from this list.
+ */
+export const LANGUAGE_OPTIONS: readonly LanguageOption[] = [
+  { code: 'en', label: 'English' },
+  { code: 'es', label: 'Spanish' },
+  { code: 'fr', label: 'French' },
+  { code: 'de', label: 'German' },
+  { code: 'it', label: 'Italian' },
+  { code: 'pt', label: 'Portuguese' },
+  { code: 'pt-BR', label: 'Portuguese (Brazil)' },
+  { code: 'nl', label: 'Dutch' },
+  { code: 'sv', label: 'Swedish' },
+  { code: 'no', label: 'Norwegian' },
+  { code: 'da', label: 'Danish' },
+  { code: 'fi', label: 'Finnish' },
+  { code: 'is', label: 'Icelandic' },
+  { code: 'pl', label: 'Polish' },
+  { code: 'cs', label: 'Czech' },
+  { code: 'sk', label: 'Slovak' },
+  { code: 'hu', label: 'Hungarian' },
+  { code: 'ro', label: 'Romanian' },
+  { code: 'bg', label: 'Bulgarian' },
+  { code: 'el', label: 'Greek' },
+  { code: 'tr', label: 'Turkish' },
+  { code: 'ru', label: 'Russian' },
+  { code: 'uk', label: 'Ukrainian' },
+  { code: 'he', label: 'Hebrew' },
+  { code: 'ar', label: 'Arabic' },
+  { code: 'fa', label: 'Persian' },
+  { code: 'hi', label: 'Hindi' },
+  { code: 'bn', label: 'Bengali' },
+  { code: 'ta', label: 'Tamil' },
+  { code: 'te', label: 'Telugu' },
+  { code: 'th', label: 'Thai' },
+  { code: 'vi', label: 'Vietnamese' },
+  { code: 'id', label: 'Indonesian' },
+  { code: 'ms', label: 'Malay' },
+  { code: 'tl', label: 'Tagalog' },
+  { code: 'ja', label: 'Japanese' },
+  { code: 'ko', label: 'Korean' },
+  { code: 'zh', label: 'Chinese (Simplified)' },
+  { code: 'zh-Hant', label: 'Chinese (Traditional)' },
+  { code: 'yue', label: 'Cantonese' },
+  { code: 'sw', label: 'Swahili' },
+  { code: 'af', label: 'Afrikaans' },
+  { code: 'ca', label: 'Catalan' },
+  { code: 'eu', label: 'Basque' },
+  { code: 'gl', label: 'Galician' },
+];

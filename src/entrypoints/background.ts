@@ -6,7 +6,8 @@ import { ReviewCardService } from '../core/application/review-card-service';
 import { LibraryService } from '../core/application/library-service';
 import { TtsService } from '../core/application/tts-service';
 import { AnkiSyncService } from '../core/application/anki-sync-service';
-import { createLanguageProfile } from '../core/domain/LanguageProfile';
+import { AnkiSyncEngine, AnkiSyncError } from '../adapters/anki/sync-engine';
+import { createLanguageProfile, syncConfigFor } from '../core/domain/LanguageProfile';
 import { matcherPatternsForCard } from '../core/domain/identity';
 import { createDatabase } from '../adapters/persistence/db';
 import { DexieVocabRepository } from '../adapters/persistence/dexie-vocab-repository';
@@ -18,6 +19,7 @@ import {
 import { ChromeStorageSettingsAdapter } from '../adapters/settings/chrome-storage-settings-adapter';
 import { AnkiConnectAdapter } from '../adapters/anki/anki-connect-adapter';
 import { ByokOpenAiTranslator } from '../adapters/translation/byok-openai-translator';
+import { listProviderModels } from '../adapters/translation/provider-models';
 import { ChromeBuiltinTranslator } from '../adapters/translation/chrome-builtin-translator';
 import { TranslatorPipeline } from '../adapters/translation/translator-pipeline';
 import { SpeechSynthesisTts } from '../adapters/tts/speech-synthesis-tts';
@@ -44,13 +46,20 @@ import type {
 /** Debounce for automaton rebuilds after a card mutation (context § 4 / budget table). */
 const REBUILD_DEBOUNCE_MS = 2_000;
 
+/** Phase 3 § A1.6: poll every 5 minutes while reading, 30 otherwise. */
+const ANKI_ALARM_NAME = 'wordhord-anki-poll';
+const ANKI_READING_PERIOD_MINUTES = 5;
+const ANKI_IDLE_PERIOD_MINUTES = 30;
+const READING_WINDOW_MS = 10 * 60_000;
+
 export default defineBackground(() => {
   const db = createDatabase();
   const cards = new DexieVocabRepository(db);
   const profiles = new DexieProfileRepository(db);
   const settingsPort = new ChromeStorageSettingsAdapter();
   const ankiGateway = new AnkiConnectAdapter();
-  const ankiSync = new AnkiSyncService(cards, profiles, ankiGateway);
+  const ankiEngine = new AnkiSyncEngine({ cards, anki: ankiGateway });
+  const ankiSync = new AnkiSyncService(cards, profiles, ankiGateway, undefined, ankiEngine);
 
   // The matcher is owned by the background. Scans read `current`; rebuilds construct a
   // brand-new automaton and swap the reference atomically, so a scan never sees a
@@ -173,6 +182,9 @@ export default defineBackground(() => {
       if (cause instanceof DuplicateCardError) {
         return err(appError('duplicate-card', 'That word is already saved'));
       }
+      if (cause instanceof AnkiSyncError) {
+        return err(appError(cause.code, cause.message));
+      }
       return err(toAppError(cause));
     }
   }
@@ -194,6 +206,52 @@ export default defineBackground(() => {
   async function refreshAfterMutation(): Promise<void> {
     scheduleRebuild();
     await broadcastSettings();
+  }
+
+  // Phase 3 § A1.6: 5-minute polls while a content script has been active recently,
+  // 30-minute polls otherwise. Chrome may clamp the period; we never assume it.
+  let lastContentActivity = 0;
+
+  function currentPollPeriod(): number {
+    return Date.now() - lastContentActivity < READING_WINDOW_MS
+      ? ANKI_READING_PERIOD_MINUTES
+      : ANKI_IDLE_PERIOD_MINUTES;
+  }
+
+  async function ensureAnkiAlarm(): Promise<void> {
+    const periodInMinutes = currentPollPeriod();
+    const existing = await chrome.alarms.get(ANKI_ALARM_NAME);
+    if (existing?.periodInMinutes === periodInMinutes) {
+      return;
+    }
+    await chrome.alarms.create(ANKI_ALARM_NAME, {
+      periodInMinutes,
+      delayInMinutes: periodInMinutes,
+    });
+  }
+
+  async function runAnkiPoll(): Promise<void> {
+    try {
+      const profile = await profiles.getActiveProfile();
+      if (!profile || !syncConfigFor(profile).pull) {
+        return;
+      }
+      const summary = await ankiSync.syncProfile(profile.id);
+      if (
+        summary.pulled > 0 ||
+        summary.pushed > 0 ||
+        summary.updated > 0 ||
+        summary.orphans > 0 ||
+        summary.conflicts > 0
+      ) {
+        await refreshAfterMutation();
+      }
+    } catch (cause) {
+      // A failed poll must never become an unhandled rejection; the next alarm retries.
+      console.warn('[wordhord] anki poll failed', cause);
+    } finally {
+      await ensureAnkiAlarm();
+    }
   }
 
   async function route(
@@ -252,6 +310,13 @@ export default defineBackground(() => {
           return status;
         });
 
+      case 'SyncAnki':
+        return run(async () => {
+          const summary = await ankiSync.syncProfile(message.profileId);
+          await refreshAfterMutation();
+          return summary;
+        });
+
       case 'GetSettings':
         return run(() => settingsPort.get());
 
@@ -279,7 +344,11 @@ export default defineBackground(() => {
             createdAt: existing?.createdAt ?? new Date().toISOString(),
             active: existing?.active ?? false,
             ankiDeck: message.ankiDeck,
+            sync: message.sync ?? existing?.sync,
           });
+          if (existing?.lastSyncedAt) {
+            profile.lastSyncedAt = existing.lastSyncedAt;
+          }
           await profiles.putProfile(profile);
 
           if (message.makeActive || !existing) {
@@ -404,7 +473,11 @@ export default defineBackground(() => {
           }
         });
 
+      case 'ListProviderModels':
+        return run(async () => ({ models: await listProviderModels(message.config) }));
+
       case 'ReportScanStatus': {
+        lastContentActivity = Date.now();
         const tabId = sender.tab?.id;
         if (tabId !== undefined) {
           scanStatuses.set(tabId, {
@@ -441,6 +514,13 @@ export default defineBackground(() => {
     },
   );
 
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === ANKI_ALARM_NAME) {
+      void runAnkiPoll();
+    }
+  });
+
   // Initial automaton build is immediate; later builds are debounced.
   void rebuildNow();
+  void ensureAnkiAlarm();
 });

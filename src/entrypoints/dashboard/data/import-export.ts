@@ -302,6 +302,7 @@ export function csvRowsToCards(
       state: 'New',
       fsrs: newFsrsData(now),
       ankiNoteId: null,
+      origin: 'import',
       createdAt,
       updatedAt: createdAt,
     });

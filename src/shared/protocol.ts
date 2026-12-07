@@ -16,8 +16,9 @@ import type { ReviewLog } from '../core/domain/ReviewGrade';
 import type { ReviewGrade, ReviewPreviews } from '../core/domain/ReviewGrade';
 import type { Sense } from '../core/domain/Sense';
 import type { ExtensionSettings, ByokProviderConfig } from '../core/domain/settings';
-import type { LanguageProfile } from '../core/domain/LanguageProfile';
+import type { LanguageProfile, ProfileSyncConfig } from '../core/domain/LanguageProfile';
 import type { AnkiConnectionStatus } from '../core/domain/AnkiNote';
+import type { AnkiSyncSummary } from '../core/domain/anki-sync';
 import type { AppError, Result } from './result';
 
 export interface ScanMatch {
@@ -87,6 +88,8 @@ export interface AnkiStatusResponse {
   status: AnkiConnectionStatus;
   detail?: string;
   noteModelPresent: boolean;
+  /** Deck names, present when Anki answered `deckNames`. */
+  decks?: string[];
 }
 
 export interface SaveCardRequest {
@@ -127,6 +130,7 @@ export interface PutProfileRequest {
   nativeLang: string;
   ankiDeck?: string;
   makeActive?: boolean;
+  sync?: ProfileSyncConfig;
 }
 
 /** Request/response pairs, keyed by message type. */
@@ -141,6 +145,7 @@ export interface RequestMap {
   ReviewCard: { request: { cardId: string; grade: ReviewGrade }; response: ReviewCardResponse };
   DeleteCard: { request: { cardId: string }; response: { deleted: true } };
   AnkiStatus: { request: Record<string, never>; response: AnkiStatusResponse };
+  SyncAnki: { request: { profileId?: string }; response: AnkiSyncSummary };
   GetSettings: { request: Record<string, never>; response: ExtensionSettings };
   SetSettings: {
     request: { patch: Partial<ExtensionSettings> };
@@ -167,6 +172,10 @@ export interface RequestMap {
   TestByokTranslation: {
     request: { config: ByokProviderConfig };
     response: { ok: boolean; message: string };
+  };
+  ListProviderModels: {
+    request: { config: ByokProviderConfig };
+    response: { models: string[] };
   };
   ReportScanStatus: { request: { status: ScanStatus; matchCount: number }; response: { ack: true } };
   GetScanStatus: { request: { tabId: number }; response: ScanStatusResponse };
@@ -206,6 +215,7 @@ const MESSAGE_TYPES: Record<MessageType, true> = {
   ReviewCard: true,
   DeleteCard: true,
   AnkiStatus: true,
+  SyncAnki: true,
   GetSettings: true,
   SetSettings: true,
   GetStats: true,
@@ -224,6 +234,7 @@ const MESSAGE_TYPES: Record<MessageType, true> = {
   Speak: true,
   TtsStatus: true,
   TestByokTranslation: true,
+  ListProviderModels: true,
   ReportScanStatus: true,
   GetScanStatus: true,
 };

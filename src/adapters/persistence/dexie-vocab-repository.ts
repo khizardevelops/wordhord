@@ -11,6 +11,12 @@ function isConstraintError(cause: unknown): boolean {
   return cause instanceof Error && cause.name === 'ConstraintError';
 }
 
+/** Files exported before Phase 3 have no `origin`; treat those cards as imports. */
+function withOrigin(card: VocabCard): VocabCard {
+  const origin = (card as Partial<VocabCard>).origin;
+  return origin ? card : { ...card, origin: 'import' };
+}
+
 /**
  * Dexie implementation of `VocabRepositoryPort`. Identity uniqueness is enforced by the
  * `[languageProfileId+lemma+pos]` compound unique index, and surfaced as a typed
@@ -118,7 +124,7 @@ export class DexieVocabRepository implements VocabRepositoryPort {
         this.db.reviewLogs.clear(),
       ]);
       await this.db.profiles.bulkAdd(blob.profiles);
-      await this.db.cards.bulkAdd(blob.cards);
+      await this.db.cards.bulkAdd(blob.cards.map(withOrigin));
       await this.db.reviewLogs.bulkAdd(blob.reviewLogs);
     });
   }
@@ -155,22 +161,24 @@ export class DexieVocabRepository implements VocabRepositoryPort {
       });
 
       const existingCards = new Map((await this.db.cards.toArray()).map((card) => [card.id, card]));
-      const cardWrites = blob.cards.filter((card) => {
-        const current = existingCards.get(card.id);
-        if (!current) {
+      const cardWrites = blob.cards
+        .map(withOrigin)
+        .filter((card) => {
+          const current = existingCards.get(card.id);
+          if (!current) {
+            return true;
+          }
+          if (mode === 'skip') {
+            skipped += 1;
+            return false;
+          }
+          if (current.updatedAt > card.updatedAt) {
+            skipped += 1;
+            return false;
+          }
+          updated += 1;
           return true;
-        }
-        if (mode === 'skip') {
-          skipped += 1;
-          return false;
-        }
-        if (current.updatedAt > card.updatedAt) {
-          skipped += 1;
-          return false;
-        }
-        updated += 1;
-        return true;
-      });
+        });
 
       const existingLogIds = new Set((await this.db.reviewLogs.toArray()).map((log) => log.id));
       const logWrites = blob.reviewLogs.filter((log) => !existingLogIds.has(log.id));

@@ -1,7 +1,12 @@
 import type { AnkiGatewayPort } from '../core/ports/AnkiGatewayPort';
 import type { ProfileRepositoryPort } from '../core/ports/ProfileRepositoryPort';
 import type { VocabRepositoryPort } from '../core/ports/VocabRepositoryPort';
-import type { AnkiNoteInfo, AnkiConnectionStatus, NewAnkiNote } from '../core/domain/AnkiNote';
+import type {
+  AnkiCardInfo,
+  AnkiNoteInfo,
+  AnkiConnectionStatus,
+  NewAnkiNote,
+} from '../core/domain/AnkiNote';
 import type { ExportBlob, ImportMode, ImportSummary } from '../core/domain/ExportBlob';
 import { EXPORT_FORMAT, EXPORT_VERSION } from '../core/domain/ExportBlob';
 import type { LanguageProfile } from '../core/domain/LanguageProfile';
@@ -170,19 +175,62 @@ export class InMemoryProfileRepository implements ProfileRepositoryPort {
   }
 }
 
+export interface FakeAnkiRecord {
+  note: NewAnkiNote;
+  tags: string[];
+}
+
 export class FakeAnkiGateway implements AnkiGatewayPort {
   status: AnkiConnectionStatus = 'ok';
   modelPresent = true;
-  readonly notes: NewAnkiNote[] = [];
+  readonly records = new Map<number, FakeAnkiRecord>();
+  readonly schedules = new Map<number, AnkiCardInfo>();
+  readonly updateCalls: Array<{ noteId: number; fields: Record<string, string> }> = [];
+  readonly tagCalls: Array<{ noteIds: number[]; tags: string[] }> = [];
+  readonly scheduleCalls: Array<{ cardId: number; keys: string[]; newValues: string[] }> = [];
   nextNoteId = 1000;
+
+  get notes(): NewAnkiNote[] {
+    return [...this.records.values()].map((record) => record.note);
+  }
+
+  seedNote(
+    note: NewAnkiNote,
+    overrides: Partial<AnkiCardInfo> = {},
+    noteId = (this.nextNoteId += 1),
+  ): { noteId: number; cardId: number } {
+    const cardId = overrides.cardId ?? noteId;
+    this.records.set(noteId, { note, tags: [] });
+    this.schedules.set(cardId, {
+      cardId,
+      noteId,
+      deckName: note.deck,
+      queue: 2,
+      type: 2,
+      due: 0,
+      interval: 6,
+      reps: 1,
+      lapses: 0,
+      mod: 1_700_000_000,
+      ...overrides,
+    });
+    return { noteId, cardId };
+  }
 
   async ping(): Promise<AnkiConnectionStatus> {
     return this.status;
   }
 
-  async findNotes(_deck: string, frontExact: string): Promise<number[]> {
-    const index = this.notes.findIndex((note) => note.front === frontExact);
-    return index === -1 ? [] : [this.nextNoteId + index];
+  async findNotes(deck: string, frontExact: string): Promise<number[]> {
+    return [...this.records.entries()]
+      .filter(([, record]) => record.note.deck === deck && record.note.front === frontExact)
+      .map(([noteId]) => noteId);
+  }
+
+  async findNotesInDeck(deck: string): Promise<number[]> {
+    return [...this.records.entries()]
+      .filter(([, record]) => record.note.deck === deck)
+      .map(([noteId]) => noteId);
   }
 
   async canAddNotes(_deck: string, fronts: string[]): Promise<boolean[]> {
@@ -194,14 +242,88 @@ export class FakeAnkiGateway implements AnkiGatewayPort {
       return notes.map(() => null);
     }
     return notes.map((note) => {
-      this.notes.push(note);
-      this.nextNoteId += 1;
-      return this.nextNoteId;
+      const noteId = this.seedNote(note, {
+        queue: 0,
+        type: 0,
+        interval: 0,
+        reps: 0,
+        due: 0,
+        mod: 0,
+      }).noteId;
+      return noteId;
     });
   }
 
-  async notesInfo(_ids: number[]): Promise<AnkiNoteInfo[]> {
-    return [];
+  async notesInfo(ids: number[]): Promise<AnkiNoteInfo[]> {
+    return ids.flatMap((noteId) => {
+      const record = this.records.get(noteId);
+      if (!record) {
+        return [];
+      }
+      const cards = [...this.schedules.values()]
+        .filter((schedule) => schedule.noteId === noteId)
+        .map((schedule) => schedule.cardId);
+      return [
+        {
+          noteId,
+          front: record.note.front,
+          back: record.note.back,
+          contextSentence: record.note.contextSentence,
+          sourceUrl: record.note.sourceUrl,
+          partOfSpeech: record.note.pos,
+          cards,
+          tags: [...record.tags],
+        },
+      ];
+    });
+  }
+
+  async cardsInfo(ids: number[]): Promise<AnkiCardInfo[]> {
+    return ids.flatMap((cardId) => {
+      const schedule = this.schedules.get(cardId);
+      return schedule ? [schedule] : [];
+    });
+  }
+
+  async updateNoteFields(noteId: number, fields: Record<string, string>): Promise<void> {
+    this.updateCalls.push({ noteId, fields });
+    const record = this.records.get(noteId);
+    if (!record) {
+      return;
+    }
+    record.note = {
+      ...record.note,
+      front: fields.Front ?? record.note.front,
+      back: fields.Back ?? record.note.back,
+      contextSentence: fields.ContextSentence ?? record.note.contextSentence,
+      sourceUrl: fields.SourceURL ?? record.note.sourceUrl,
+    };
+  }
+
+  async addNoteTags(noteIds: number[], tags: string[]): Promise<void> {
+    this.tagCalls.push({ noteIds, tags });
+    for (const noteId of noteIds) {
+      const record = this.records.get(noteId);
+      if (record) {
+        record.tags = [...new Set([...record.tags, ...tags])];
+      }
+    }
+  }
+
+  async setSpecificValueOfCard(
+    cardId: number,
+    keys: string[],
+    newValues: string[],
+  ): Promise<void> {
+    this.scheduleCalls.push({ cardId, keys, newValues });
+    const schedule = this.schedules.get(cardId);
+    if (schedule) {
+      const next = { ...schedule } as unknown as Record<string, unknown>;
+      keys.forEach((key, index) => {
+        next[key] = newValues[index];
+      });
+      this.schedules.set(cardId, next as unknown as AnkiCardInfo);
+    }
   }
 
   async deckNames(): Promise<string[]> {

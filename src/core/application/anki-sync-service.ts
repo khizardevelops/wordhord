@@ -1,7 +1,9 @@
 import { ankiFront } from '../domain/identity';
 import { ANKI_MODEL_NAME, type AnkiConnectionStatus } from '../domain/AnkiNote';
+import type { AnkiSyncSummary } from '../domain/anki-sync';
 import type { VocabCard } from '../domain/VocabCard';
 import type { AnkiGatewayPort } from '../ports/AnkiGatewayPort';
+import type { AnkiSyncPort } from '../ports/AnkiSyncPort';
 import type { ProfileRepositoryPort } from '../ports/ProfileRepositoryPort';
 import type { VocabRepositoryPort } from '../ports/VocabRepositoryPort';
 import type { AnkiPushResult } from '../../shared/protocol';
@@ -10,6 +12,7 @@ export interface AnkiStatusSummary {
   status: AnkiConnectionStatus;
   detail?: string;
   noteModelPresent: boolean;
+  decks?: string[];
 }
 
 /**
@@ -24,6 +27,7 @@ export class AnkiSyncService {
     private readonly profiles: ProfileRepositoryPort,
     private readonly anki: AnkiGatewayPort,
     private readonly now: () => Date = () => new Date(),
+    private readonly syncEngine: AnkiSyncPort | null = null,
   ) {}
 
   async pushCard(card: VocabCard): Promise<AnkiPushResult> {
@@ -68,11 +72,11 @@ export class AnkiSyncService {
     if (status !== 'ok') {
       return { status, noteModelPresent: false };
     }
-    try {
-      return { status, noteModelPresent: await this.anki.hasNoteModel() };
-    } catch {
-      return { status, noteModelPresent: false };
-    }
+    const [noteModelPresent, decks] = await Promise.all([
+      this.anki.hasNoteModel().catch(() => false),
+      this.anki.deckNames().catch(() => []),
+    ]);
+    return { status, noteModelPresent, decks };
   }
 
   /** Retries every push-failed card for a profile after a successful ping. */
@@ -99,6 +103,27 @@ export class AnkiSyncService {
 
   async createNoteModel(): Promise<void> {
     await this.anki.createNoteModel();
+  }
+
+  /**
+   * Run a full pull/push pass for one profile (or the active one) and record the
+   * completion time. The engine owns the conflict rules; this service stays the public
+   * application-layer entry point.
+   */
+  async syncProfile(profileId?: string): Promise<AnkiSyncSummary> {
+    if (!this.syncEngine) {
+      throw new Error('Two-way Anki sync is not configured');
+    }
+    const profile = profileId
+      ? await this.profiles.getProfile(profileId)
+      : await this.profiles.getActiveProfile();
+    if (!profile) {
+      throw new Error('No language profile is active');
+    }
+
+    const summary = await this.syncEngine.syncProfile(profile, this.now());
+    await this.profiles.putProfile({ ...profile, lastSyncedAt: summary.finishedAt });
+    return summary;
   }
 
   get modelName(): string {

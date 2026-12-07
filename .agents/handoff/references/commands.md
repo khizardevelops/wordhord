@@ -24,7 +24,7 @@ bun run dev:browser  # once: downloads Chrome for Testing into .cache/browsers
 bun run dev          # dev server + opens a browser with the extension + HMR
 bun run build        # chrome-mv3 production build -> .output/chrome-mv3
 bun run typecheck    # tsc --noEmit
-bun run test         # vitest run (145 specs)
+bun run test         # vitest run (244 specs)
 bun run lint         # eslint .
 bun run format       # prettier --write .
 ```

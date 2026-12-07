@@ -43,6 +43,7 @@ export function makeCard(overrides: Partial<VocabCard> = {}): VocabCard {
       fsrsState: 0,
     },
     ankiNoteId: null,
+    origin: 'web',
     ankiPushFailedAt: null,
     createdAt: TEST_NOW.toISOString(),
     updatedAt: TEST_NOW.toISOString(),

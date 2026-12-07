@@ -7,12 +7,13 @@ Describe how the project works right now. Keep this present-tense and accurate. 
 ## Current State
 
 Phase 1 (Chrome MV3 MVP) is implemented and verified on `phase-1-mvp`; Phase 2 (dashboard,
-TTS, stats, data tools) is implemented on `phase-2-dashboard`. The tree builds, typechecks,
-lints and passes 207 Vitest tests, a 35-check Phase 1 browser harness (production build in
-Chrome for Testing, fake AnkiConnect) and a 25-check dashboard harness. Dev mode is one
-command (`bun run dev`) and hot-reloads. Visual judgement (popover placement, wave
-animation), a real AnkiConnect, real BYOK keys and speech with installed voices remain
-unverified.
+TTS, stats, data tools) is implemented on `phase-2-dashboard`. Phase 3 Part A (two-way Anki
+sync) is implemented on `phase-3-anki-firefox`; Parts B (`.apkg`) and C (Firefox) are not
+started. The tree builds, typechecks, lints and passes 237 Vitest tests. The Phase 1
+browser harness (35 checks) and dashboard harness (25 checks) were re-run after the Phase 3
+changes and pass. Dev mode is one command (`bun run dev`) and hot-reloads. Visual
+judgement (popover placement, wave animation, new options nav/sync UI), a real AnkiConnect,
+real BYOK keys and speech with installed voices remain unverified.
 
 ## Implemented
 
@@ -26,16 +27,39 @@ unverified.
 - **Application services** (`core/application`): `ScanPageService` (150k-char valve,
   homograph resolution), `TranslateService` + `SaveCardService` (identity dedup by
   appending surface forms), `ReviewCardService` (previews, review, delete, stats),
-  `AnkiSyncService` (push, dedup, retry, status).
+  `AnkiSyncService` (one-way push plus `syncProfile`), `TtsService`, `LibraryService`.
+- **Two-way Anki sync** (`adapters/anki/sync-engine.ts` + `core/domain/anki-sync.ts`):
+  Front is the identity (`lemma (pos)` with escaping); pull links or creates cards, adopts
+  newer Anki FSRS state, merges content LWW by `updatedAt`, tags pulled notes `wordhord`;
+  orphaned note ids are cleared and left local-only; local-only cards are pushed with
+  `addNotes` and stored by note id; review grades push note fields only, with optional
+  `adoptSchedule` calling `setSpecificValueOfCard`. Conflict rule: latest review timestamp
+  wins FSRS state, ties go to Anki. AnkiConnect `mod` is the review-time proxy; due is
+  reconstructed from `mod + interval`.
 - **Adapters**: Dexie v1 schema with a **unique** `[languageProfileId+lemma+pos]` index
   and `fsrs.due` index; profile repo; `chrome.storage.local` settings; builtin Translator;
   OpenAI-compatible BYOK translator; translator pipeline with BYOK → builtin fallback;
   AnkiConnect client with down/cors diagnosis via an opaque no-cors probe.
 - **Entrypoints**: `background.ts` is the single composition root (owning the matcher with
-  a debounced atomic rebuild and the message router), `content/` (TreeWalker scan, CSS
-  Custom Highlight painting, caret hit-testing, Shadow DOM Svelte popover with inline
-  review and speech), `popup/`, `options/` (profiles, translation/speech BYOK, Anki,
-  highlights, JSON export/import), and `dashboard/`.
+  a debounced atomic rebuild, the message router, and adaptive `chrome.alarms` Anki polls
+  every 5 min while reading / 30 min otherwise), `content/` (TreeWalker scan, CSS Custom
+  Highlight painting, caret hit-testing, Shadow DOM Svelte popover with inline review and
+  speech), `popup/`, `options/` (profiles, translation/speech BYOK, Anki + two-way sync,
+  highlights, JSON export/import, sticky section nav), and `dashboard/`.
+- **Options UX is dropdown-first**: provider, language and deck fields are selects or
+  `<datalist>` suggestions (languages from `options/language-options.ts`, decks from the
+  Anki status response). Presets carry no model ids at all: the model field offers only the
+  provider's own `GET {baseUrl}/models` answer, fetched in the background
+  (`ListProviderModels`, `adapters/translation/provider-models.ts`) with the user's key,
+  filtered to chat models. The list is refreshed without prompting on page load and after a
+  save when the origin permission already exists, and through the Load models / Refresh
+  button otherwise; the first listed model is selected when the current one is not in the
+  list. The Groq catalogue was verified against the user's real key: `allam-2-7b`,
+  `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` are the chat models, and a
+  real translation through `allam-2-7b` returned parsed senses. Presets hide the base URL
+  behind a read-only endpoint row; only Custom exposes name
+  and URL inputs. Speech offers OpenAI and Custom (`BYOK_TTS_PRESETS`), uses its own
+  audio-model defaults on preset change, and shows/hides the key draft.
 - **Dashboard** (`src/entrypoints/dashboard`): full-tab Svelte app with Review /
   Collection / Statistics / Data tabs; pure, unit-tested logic in `review-session.ts`,
   `collection-logic.ts`, `stats/aggregate.ts`, `data/import-export.ts`; the UI only talks
@@ -47,17 +71,29 @@ unverified.
 - **TTS**: `TtsService` (BYOK → built-in, session LRU, max 24) behind `TtsPort`;
   `SpeechSynthesisTts` is a marker provider (the page owns the engine) and
   `ByokOpenAiTts` posts to `/audio/speech` (404 → `tts-unsupported`).
-- **Manifest**: permissions `storage`, `activeTab`; `host_permissions`
+- **Manifest**: permissions `storage`, `activeTab`, `alarms`; `host_permissions`
   `http://127.0.0.1:8765/*`; `optional_host_permissions` `https://*/*`; content script
-  `all_frames: true`, `run_at: document_idle`. No `offscreen`, `alarms` or `wasm-unsafe-eval`.
+  `all_frames: true`, `run_at: document_idle`. No `offscreen` or `wasm-unsafe-eval`.
+- **BYOK presets**: OpenAI, DeepSeek, Groq (`https://api.groq.com/openai/v1`,
+  `llama-3.3-70b-versatile`), OpenRouter, Custom. Speech uses a filtered preset list that
+  omits Groq because the preset is a chat model.
+- **Collection sync badge** derived from `ankiNoteId` / `ankiPushFailedAt` /
+  `ankiSyncStatus`: synced, pending push, pull pending, conflict.
 
 ## Missing Or Partial
 
 - Layout/positioning, focus behaviour and the wave animation are only asserted through the
   DOM, never judged visually; a real Anki install, real BYOK keys and real TTS voices have
   not been exercised.
-- Phase 3+ work (Firefox, two-way sync, `.apkg`, offline translation) is out of scope.
-- `docs/BROWSER_DIFFERENCES.md` and `docs/LICENSES.md` do not exist yet (Phases 3 and 4).
+- Phase 3 Parts B (`.apkg`) and C (Firefox) are not started. The Phase 3 browser harness
+  has not been written or run; the Phase 1/dashboard harnesses predate these changes.
+- Anki review history is not pulled (only latest state); Anki card `due` is approximated
+  as `mod + interval` because AnkiConnect exposes no timestamped due for review cards.
+- The settings UX has no browser-level check of its own: "Load models" against a real
+  provider, the Groq model list for the user's account, deck suggestions from a live Anki
+  and the narrow/wide layouts are verified only by the options page loading without errors.
+- `docs/BROWSER_DIFFERENCES.md`, `docs/APKG_SCHEMA.md` and `docs/LICENSES.md` do not exist
+  yet (Phases 3 B/C and 4).
 
 ## Invariants
 

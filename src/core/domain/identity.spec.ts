@@ -31,6 +31,7 @@ function card(overrides: Partial<VocabCard> = {}): VocabCard {
       fsrsState: 0,
     },
     ankiNoteId: null,
+    origin: 'web',
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
     ...overrides,

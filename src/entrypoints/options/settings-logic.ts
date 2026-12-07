@@ -78,7 +78,7 @@ export function validateByokForm(input: ByokFormInput): {
     errors.baseUrl = 'Use an https:// base URL, e.g. https://api.deepseek.com/v1';
   }
   if (input.model.trim().length === 0) {
-    errors.model = 'Enter a model id';
+    errors.model = 'Load models with your key, then pick one';
   }
   if (input.apiKey.trim().length === 0) {
     errors.apiKey = 'Paste your API key';
@@ -91,7 +91,11 @@ export function findPreset(id: string): ByokProviderPreset | undefined {
   return BYOK_PRESETS.find((preset) => preset.id === id);
 }
 
-/** Applies a preset's base URL and model, keeping the user's key and label. */
+/**
+ * Applies a preset's label and base URL, keeping the user's key. The model is left empty on
+ * purpose: only the provider's own `/models` answer is trustworthy, so the options page
+ * fills it from that list.
+ */
 export function applyPreset(
   presetId: string,
   current: Pick<ByokProviderConfig, 'apiKey' | 'label' | 'extraHeaders'>,
@@ -105,7 +109,7 @@ export function applyPreset(
     label: preset.label,
     baseUrl: preset.baseUrl,
     apiKey: current.apiKey,
-    model: preset.model,
+    model: '',
     ...(current.extraHeaders ? { extraHeaders: current.extraHeaders } : {}),
   };
 }
@@ -174,7 +178,11 @@ export function rgbaToHex(value: string): string {
     return '#facc15';
   }
   const hex = [match[1], match[2], match[3]]
-    .map((part) => Number.parseInt(part ?? '0', 10).toString(16).padStart(2, '0'))
+    .map((part) =>
+      Number.parseInt(part ?? '0', 10)
+        .toString(16)
+        .padStart(2, '0'),
+    )
     .join('');
   return `#${hex}`;
 }

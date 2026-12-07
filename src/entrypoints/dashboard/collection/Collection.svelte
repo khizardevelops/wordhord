@@ -181,6 +181,40 @@
     return `${Math.round(hours / 24)}d`;
   }
 
+  interface SyncBadge {
+    label: string;
+    className: string;
+  }
+
+  function syncBadge(card: VocabCard): SyncBadge {
+    if (card.ankiSyncStatus === 'conflict-resolved') {
+      return {
+        label: 'conflict',
+        className: 'border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-300',
+      };
+    }
+    if (card.ankiSyncStatus === 'pull-pending') {
+      return {
+        label: 'pull pending',
+        className: 'border-sky-500/30 bg-sky-500/12 text-sky-700 dark:text-sky-300',
+      };
+    }
+    if (card.ankiPushFailedAt || card.ankiSyncStatus === 'pending-push') {
+      return {
+        label: 'pending push',
+        className: 'border-rose-500/30 bg-rose-500/12 text-rose-700 dark:text-rose-300',
+      };
+    }
+    if (card.ankiNoteId !== null) {
+      return {
+        label: 'synced',
+        className:
+          'border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+      };
+    }
+    return { label: '—', className: 'border-transparent text-[var(--glass-text-muted)]' };
+  }
+
   async function speakCard(card: VocabCard): Promise<void> {
     try {
       await speak(card.surfaceForms[0] ?? card.lemma, profile.targetLang, settings.ttsVoiceUri);
@@ -295,9 +329,9 @@
       </EmptyState>
     {:else}
       <div class="overflow-x-auto">
-        <div class="min-w-[820px]">
+        <div class="min-w-[900px]">
           <div
-            class="grid grid-cols-[32px_1.1fr_0.6fr_1.4fr_0.7fr_0.7fr_0.45fr_0.9fr_0.6fr] items-center gap-2 border-b border-[var(--glass-border)] px-3 py-2 text-[10px] uppercase tracking-wide text-[var(--glass-text-muted)]"
+            class="grid grid-cols-[32px_1.1fr_0.6fr_1.4fr_0.7fr_0.7fr_0.45fr_0.9fr_0.6fr_0.8fr] items-center gap-2 border-b border-[var(--glass-border)] px-3 py-2 text-[10px] uppercase tracking-wide text-[var(--glass-text-muted)]"
           >
             <input
               type="checkbox"
@@ -313,6 +347,7 @@
             <span>Reviews</span>
             <span>Source</span>
             <span>Edited</span>
+            <span>Sync</span>
           </div>
 
           <div
@@ -322,8 +357,9 @@
           >
             <div style={`height: ${visible.length * ROW_HEIGHT}px; position: relative;`}>
               {#each slice.rows as card, index (card.id)}
+                {@const badge = syncBadge(card)}
                 <div
-                  class="absolute left-0 right-0 grid grid-cols-[32px_1.1fr_0.6fr_1.4fr_0.7fr_0.7fr_0.45fr_0.9fr_0.6fr] cursor-pointer items-center gap-2 border-b border-[var(--glass-border)]/50 px-3 text-[12px] hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
+                  class="absolute left-0 right-0 grid grid-cols-[32px_1.1fr_0.6fr_1.4fr_0.7fr_0.7fr_0.45fr_0.9fr_0.6fr_0.8fr] cursor-pointer items-center gap-2 border-b border-[var(--glass-border)]/50 px-3 text-[12px] hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
                   style={`top: ${(slice.start + index) * ROW_HEIGHT}px; height: ${ROW_HEIGHT}px;`}
                   role="button"
                   tabindex="0"
@@ -354,6 +390,16 @@
                   </span>
                   <span class="glass-mono text-[var(--glass-text-muted)]">
                     {new Date(card.updatedAt).toLocaleDateString()}
+                  </span>
+                  <span class="truncate">
+                    <span
+                      class={[
+                        'glass-mono inline-flex items-center rounded-full border px-1.5 py-[1px] text-[9px] uppercase tracking-wide',
+                        badge.className,
+                      ].join(' ')}
+                    >
+                      {badge.label}
+                    </span>
                   </span>
                 </div>
               {/each}

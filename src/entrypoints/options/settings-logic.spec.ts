@@ -16,7 +16,7 @@ import {
   validateByokForm,
   validateProfileForm,
 } from './settings-logic';
-import { BYOK_PRESETS } from '../../core/domain/settings';
+import { BYOK_PRESETS, BYOK_TTS_PRESETS } from '../../core/domain/settings';
 
 describe('API key field state machine', () => {
   it('shows the saved key masked and never the plaintext', () => {
@@ -85,20 +85,32 @@ describe('provider presets', () => {
     expect(BYOK_PRESETS.map((preset) => preset.id)).toEqual([
       'openai',
       'deepseek',
+      'groq',
       'openrouter',
       'custom',
     ]);
     expect(findPreset('deepseek')?.baseUrl).toBe('https://api.deepseek.com/v1');
+    expect(findPreset('groq')?.baseUrl).toBe('https://api.groq.com/openai/v1');
     expect(findPreset('openrouter')?.baseUrl).toBe('https://openrouter.ai/api/v1');
     expect(findPreset('nope')).toBeUndefined();
   });
 
-  it('applies a preset while keeping the API key', () => {
+  it('carries no hardcoded model ids, because they differ per account', () => {
+    for (const preset of BYOK_PRESETS) {
+      expect(Object.keys(preset).sort()).toEqual(['baseUrl', 'id', 'label']);
+    }
+  });
+
+  it('keeps chat-only Groq out of the speech dropdown', () => {
+    expect(BYOK_TTS_PRESETS.map((preset) => preset.id)).not.toContain('groq');
+  });
+
+  it('applies a preset while keeping the API key, leaving the model to the provider list', () => {
     const config = applyPreset('openai', { apiKey: 'sk-kept', label: 'x' });
     expect(config).toMatchObject({
       label: 'OpenAI',
       baseUrl: 'https://api.openai.com/v1',
-      model: 'gpt-4o-mini',
+      model: '',
       apiKey: 'sk-kept',
     });
   });
@@ -115,7 +127,12 @@ describe('provider presets', () => {
         model: ' m1 ',
         apiKey: ' sk-1 ',
       }),
-    ).toMatchObject({ label: 'Mine', baseUrl: 'https://llm.example.com/v1', model: 'm1', apiKey: 'sk-1' });
+    ).toMatchObject({
+      label: 'Mine',
+      baseUrl: 'https://llm.example.com/v1',
+      model: 'm1',
+      apiKey: 'sk-1',
+    });
   });
 });
 
