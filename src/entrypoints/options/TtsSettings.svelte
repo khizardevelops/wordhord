@@ -6,6 +6,7 @@
     DEFAULT_SETTINGS,
     providerOriginPattern,
   } from '../../core/domain/settings';
+  import { extensionApi } from '../../shared/browser';
   import { send } from '../content/messaging';
   import { speak } from '../../ui/speak';
   import GlassInput from '../../ui/components/GlassInput.svelte';
@@ -139,7 +140,7 @@
     const pattern = providerOriginPattern(baseUrl);
     if (pattern) {
       try {
-        const granted = await chrome.permissions.request({ origins: [pattern] });
+        const granted = await extensionApi().permissions.request({ origins: [pattern] });
         if (!granted) {
           errors = { baseUrl: `Wordhord needs permission for ${pattern}` };
           return;

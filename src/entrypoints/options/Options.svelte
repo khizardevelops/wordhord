@@ -17,6 +17,8 @@
   } from '../../core/domain/settings';
   import type { AnkiStatusResponse } from '../../shared/protocol';
   import type { ExportBlob } from '../../core/domain/ExportBlob';
+  import { downloadFile } from '../../shared/download';
+  import { extensionApi, extensionOrigin } from '../../shared/browser';
   import { send } from '../content/messaging';
   import TtsSettings from './TtsSettings.svelte';
   import { LANGUAGE_OPTIONS } from './language-options';
@@ -86,7 +88,8 @@
       fetchedModels.length === 0 ||
       fetchedModels.includes(byokModel.trim()),
   );
-  const extensionOrigin = $derived(chrome.runtime.getURL('').replace(/\/$/, ''));
+  // `chrome-extension://…` on Chrome, `moz-extension://…` on Firefox (see shared/browser.ts).
+  const ankiConnectOrigin = $derived(extensionOrigin());
 
   onMount(async () => {
     const [settingsResult, profilesResult, ankiResult] = await Promise.all([
@@ -291,7 +294,7 @@
       return null;
     }
     try {
-      const granted = await chrome.permissions.request({ origins: [pattern] });
+      const granted = await extensionApi().permissions.request({ origins: [pattern] });
       return granted ? null : `Wordhord needs permission for ${pattern} to reach this provider`;
     } catch {
       return 'Chrome refused the permission request';
@@ -348,7 +351,7 @@
       return false;
     }
     try {
-      return await chrome.permissions.contains({ origins: [pattern] });
+      return await extensionApi().permissions.contains({ origins: [pattern] });
     } catch {
       return false;
     }
@@ -356,7 +359,7 @@
 
   /**
    * Loads the provider's model list without a permission prompt, for page load and after a
-   * save — `chrome.permissions.request` needs a user gesture, so these paths only read.
+   * save — `permissions.request` needs a user gesture, so these paths only read.
    */
   async function hydrateModels(): Promise<void> {
     const saved = savedByok;
@@ -482,15 +485,11 @@
       return;
     }
 
-    const blob = new Blob([JSON.stringify(response.value, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `wordhord-export-${new Date().toISOString().slice(0, 10)}.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    downloadFile(
+      JSON.stringify(response.value, null, 2),
+      `wordhord-export-${new Date().toISOString().slice(0, 10)}.json`,
+      'application/json',
+    );
     setStatus('data', `Exported ${response.value.cards.length} cards`);
   }
 
@@ -1093,12 +1092,12 @@
             Add this origin to AnkiConnect's <code>webCorsOriginList</code>, then restart Anki.
           </p>
           <pre class="glass-mono overflow-auto rounded-md bg-black/10 p-2 text-[11px]">{corsSnippet(
-              extensionOrigin,
+              ankiConnectOrigin,
             )}</pre>
           <button
             type="button"
             class="glass-focus mt-2 rounded-md border border-[var(--glass-border)] px-2 py-1 text-[11px]"
-            onclick={() => copy(corsSnippet(extensionOrigin), 'anki')}
+            onclick={() => copy(corsSnippet(ankiConnectOrigin), 'anki')}
           >
             Copy snippet
           </button>

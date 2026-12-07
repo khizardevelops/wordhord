@@ -21,7 +21,13 @@ Record what this project takes as true but has not proven. An assumption written
   the chat models its `/models` endpoint reports, and `/models` reflects what the key can
   actually call (unverified — `llama-3.3-70b-versatile` was already rejected with
   `model_not_found`).
-- `chrome.alarms` minimums do not clamp our 5/30 min periods in current Chrome.
+- `chrome.alarms` minimums do not clamp our 5/30 min periods in current Chrome, and
+  Firefox's 1-minute clamp is far below them too.
+- Firefox's `chrome` alias (which is what our `extensionApi()` reads) keeps exposing
+  `runtime`, `storage`, `alarms`, `tabs` and `permissions` as promises, exactly like
+  Chrome's, for the lifetimes we use.
+- Firefox honours `<a download>` for extension pages and accepts our `'wasm-unsafe-eval'`
+  CSP for the `.apkg` export (both are unsupported-only-in-theory until tried live).
 - Anki treats a `.apkg` whose `col.crt` is 0 as "collection created at epoch" and reads
   card `due` values written as `unixSeconds - 1e9` as absolute timestamps. Guaranteed by
   `rslib`'s schema-11 import code, but never exercised against a real Anki build.
@@ -37,6 +43,8 @@ Record what this project takes as true but has not proven. An assumption written
   Groq with the user's key (four chat models; a real translation through `allam-2-7b`
   parsed cleanly).
 
+- That the Firefox build loads with full parity (`about:debugging`), that its event page
+  is woken by `chrome.alarms` while idle, and that the AMO zip installs.
 - That an exported `.apkg` imports into a real Anki with 2 cards in the right deck and
   that re-importing an updated export modifies those notes rather than adding new ones.
   Headless verification stops at the SQLite layer (`.cache/e2e-dashboard.mjs`).

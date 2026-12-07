@@ -4,6 +4,7 @@ import {
   type ExtensionSettings,
 } from '../../core/domain/settings';
 import type { SettingsPort } from '../../core/ports/SettingsPort';
+import { extensionApi } from '../../shared/browser';
 import { StorageUnavailableError } from '../persistence/errors';
 
 export const SETTINGS_STORAGE_KEY = 'wordhord:settings';
@@ -15,7 +16,7 @@ export const SETTINGS_STORAGE_KEY = 'wordhord:settings';
 export class ChromeStorageSettingsAdapter implements SettingsPort {
   async get(): Promise<ExtensionSettings> {
     try {
-      const stored = await chrome.storage.local.get(SETTINGS_STORAGE_KEY);
+      const stored = await extensionApi().storage.local.get(SETTINGS_STORAGE_KEY);
       const raw = stored[SETTINGS_STORAGE_KEY] as Partial<ExtensionSettings> | undefined;
       return mergeSettings(DEFAULT_SETTINGS, raw ?? {});
     } catch (cause) {
@@ -25,7 +26,7 @@ export class ChromeStorageSettingsAdapter implements SettingsPort {
 
   async reset(): Promise<ExtensionSettings> {
     try {
-      await chrome.storage.local.set({ [SETTINGS_STORAGE_KEY]: DEFAULT_SETTINGS });
+      await extensionApi().storage.local.set({ [SETTINGS_STORAGE_KEY]: DEFAULT_SETTINGS });
     } catch (cause) {
       throw new StorageUnavailableError(cause);
     }
@@ -36,7 +37,7 @@ export class ChromeStorageSettingsAdapter implements SettingsPort {
     const current = await this.get();
     const next = mergeSettings(current, patch);
     try {
-      await chrome.storage.local.set({ [SETTINGS_STORAGE_KEY]: next });
+      await extensionApi().storage.local.set({ [SETTINGS_STORAGE_KEY]: next });
     } catch (cause) {
       throw new StorageUnavailableError(cause);
     }

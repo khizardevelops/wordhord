@@ -4,6 +4,7 @@
   import type { ExtensionSettings } from '../../../core/domain/settings';
   import type { CardState, Pos, VocabCard } from '../../../core/domain/VocabCard';
   import { POS_VALUES } from '../../../core/domain/VocabCard';
+  import { downloadFile } from '../../../shared/download';
   import { send } from '../../content/messaging';
   import { speak } from '../../../ui/speak';
   import GlassCard from '../../../ui/components/GlassCard.svelte';
@@ -158,18 +159,10 @@
     pendingDelete = null;
   }
 
-  function download(content: string, filename: string, type: string): void {
-    const url = URL.createObjectURL(new Blob([content], { type }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  }
 
   function exportSelected(): void {
     if (selectedCards.length === 0) return;
-    download(toCsv(selectedCards), `wordhord-${profile.targetLang}-selection.csv`, 'text/csv');
+    downloadFile(toCsv(selectedCards), `wordhord-${profile.targetLang}-selection.csv`, 'text/csv');
   }
 
   function relativeDue(iso: string): string {

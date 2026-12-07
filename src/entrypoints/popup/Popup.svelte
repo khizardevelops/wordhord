@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { extensionApi } from '../../shared/browser';
   import type { AnkiStatusResponse, ScanStatusResponse, StatsResponse } from '../../shared/protocol';
   import { send } from '../content/messaging';
   import type { ExtensionSettings } from '../../core/domain/settings';
@@ -19,7 +20,7 @@
   let error = $state<string | null>(null);
 
   onMount(async () => {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const [tab] = await extensionApi().tabs.query({ active: true, currentWindow: true });
     if (tab?.url) {
       try {
         hostname = new URL(tab.url).hostname;
@@ -65,11 +66,11 @@
   }
 
   function openDashboard(): void {
-    void chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
+    void extensionApi().tabs.create({ url: extensionApi().runtime.getURL('dashboard.html') });
   }
 
   function openOptions(): void {
-    void chrome.runtime.openOptionsPage();
+    void extensionApi().runtime.openOptionsPage();
   }
 
   const ankiLabel = $derived(

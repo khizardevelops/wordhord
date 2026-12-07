@@ -1,3 +1,4 @@
+import { extensionApi } from '../../shared/browser';
 import { appError, toAppError } from '../../shared/result';
 import type {
   BroadcastMessage,
@@ -12,7 +13,7 @@ export async function send<K extends MessageType>(
   request: MessageRequest<K>,
 ): Promise<MessageResponse<K>> {
   try {
-    const response: unknown = await chrome.runtime.sendMessage({ type, ...request });
+    const response: unknown = await extensionApi().runtime.sendMessage({ type, ...request });
     if (typeof response !== 'object' || response === null || !('ok' in response)) {
       return {
         ok: false,
@@ -32,6 +33,6 @@ export function onBroadcast(handler: (message: BroadcastMessage) => void): () =>
       handler(raw as BroadcastMessage);
     }
   };
-  chrome.runtime.onMessage.addListener(listener);
-  return () => chrome.runtime.onMessage.removeListener(listener);
+  extensionApi().runtime.onMessage.addListener(listener);
+  return () => extensionApi().runtime.onMessage.removeListener(listener);
 }

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { DEFAULT_SETTINGS, type ExtensionSettings } from '../../core/domain/settings';
   import type { LanguageProfile } from '../../core/domain/LanguageProfile';
+  import { extensionApi } from '../../shared/browser';
   import { send } from '../content/messaging';
   import GlassCard from '../../ui/components/GlassCard.svelte';
   import GlassSelect from '../../ui/components/GlassSelect.svelte';
@@ -68,7 +69,7 @@
   }
 
   function openSettings(): void {
-    void chrome.runtime.openOptionsPage();
+    void extensionApi().runtime.openOptionsPage();
   }
 </script>
 
