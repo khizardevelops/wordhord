@@ -28,6 +28,9 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Done
 
+- Model fields are real pickers: the Translation model `<select>` is filled from the
+  provider's `/models` answer (saved id kept visible until refresh), and the Speech panel
+  uses a select for preset providers instead of asking for a typed model id.
 - Phase 3 Part A now has browser coverage: `.cache/e2e-sync.mjs` (13 checks) drives a
   stateful fake AnkiConnect through push, pull of a new note, newer-Anki adoption,
   newer-local review protection, `adoptSchedule` opt-in, orphan clearing and the

@@ -132,11 +132,15 @@
   );
   // Only the provider's own `/models` answer is offered: preset ids go stale per account.
   const byokModelSuggestions = $derived(fetchedModels);
-  const byokModelIsKnown = $derived(
-    byokModel.trim().length === 0 ||
-      fetchedModels.length === 0 ||
-      fetchedModels.includes(byokModel.trim()),
-  );
+  // The saved model stays selectable even before the list is refreshed for this page load.
+  const byokModelOptions = $derived.by(() => {
+    const values = [...fetchedModels];
+    const current = byokModel.trim();
+    if (current.length > 0 && !values.includes(current)) {
+      values.unshift(current);
+    }
+    return values.map((value) => ({ value, label: value }));
+  });
   const byokSelected = $derived(Boolean(savedByok) || byokRevealed);
   // `chrome-extension://…` on Chrome, `moz-extension://…` on Firefox (see shared/browser.ts).
   const ankiConnectOrigin = $derived(extensionOrigin());
@@ -864,48 +868,41 @@
                 {/if}
 
                 <div class="sm:col-span-2">
-                  <label class="field">
-                    <span>Model</span>
-                    <div class="flex gap-2">
-                      <input
-                        class="input mono glass-focus"
-                        list="byok-models"
-                        bind:value={byokModel}
-                        placeholder="pick from the provider's list"
+                  <div class="flex items-end gap-2">
+                    <div class="grow">
+                      <GlassSelect
+                        label="Model"
+                        value={byokModel}
+                        disabled={busy.models === true || byokModelOptions.length === 0}
+                        options={byokModelOptions.length > 0
+                          ? byokModelOptions
+                          : [{ value: '', label: 'Load the provider\u2019s models first' }]}
+                        onchange={(event) =>
+                          (byokModel = (event.currentTarget as HTMLSelectElement).value)}
                       />
-                      <HairlineButton
-                        size="sm"
-                        class="shrink-0"
-                        disabled={busy.models === true}
-                        onclick={() => void loadModels()}
-                      >
-                        {busy.models
-                          ? 'Loading…'
-                          : byokModelSuggestions.length > 0
-                            ? 'Refresh'
-                            : 'Load models'}
-                      </HairlineButton>
                     </div>
-                    <datalist id="byok-models">
-                      {#each byokModelSuggestions as modelId (modelId)}
-                        <option value={modelId}></option>
-                      {/each}
-                    </datalist>
-                    <span class="text-[10.5px] text-[var(--fg-faint)]">
-                      Fetched from the provider's <span class="mono">/models</span> with your key —
-                      nothing is hardcoded.
+                    <HairlineButton
+                      size="sm"
+                      class="mb-[1px] shrink-0"
+                      disabled={busy.models === true}
+                      onclick={() => void loadModels()}
+                    >
+                      {busy.models
+                        ? 'Loading…'
+                        : byokModelSuggestions.length > 0
+                          ? 'Refresh models'
+                          : 'Load models'}
+                    </HairlineButton>
+                  </div>
+                  <span class="mt-1 block text-[10.5px] text-[var(--fg-faint)]">
+                    The picker is filled from the provider's <span class="mono">/models</span>
+                    answer for your key — nothing is hardcoded, and you never type an id.
+                  </span>
+                  {#if byokErrors.model}
+                    <span class="block text-[11.5px] text-[var(--danger)]">
+                      {byokErrors.model}
                     </span>
-                    {#if !byokModelIsKnown}
-                      <span class="block text-[11.5px] text-[var(--warn)]">
-                        “{byokModel}” is not in the provider's list — pick one from the list.
-                      </span>
-                    {/if}
-                    {#if byokErrors.model}
-                      <span class="block text-[11.5px] text-[var(--danger)]">
-                        {byokErrors.model}
-                      </span>
-                    {/if}
-                  </label>
+                  {/if}
                 </div>
 
                 <div class="sm:col-span-2">

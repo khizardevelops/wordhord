@@ -47,6 +47,15 @@ queue→state, words, tagging), newer-Anki review adoption, newer-local review p
 same-pass re-creation, and the `pull` / `pushGrades` toggles. 13/13 checks pass; no engine
 defects found.
 
+## Also this session: model pickers
+
+The Settings model fields no longer expect typed ids. Translation renders a `<select>` of
+what the provider's `/models` answer returned (plus the saved value so it shows before a
+refresh); Load/Refresh is the only mutation path. Speech uses a select for preset providers
+and keeps an input only for custom TTS endpoints, which expose no model catalogue. Verified
+by build/lint/typecheck, the 256 specs, the 32-check dashboard harness and a translation
+screenshot showing the saved model selected in the dropdown.
+
 ## Verified
 
 - `bun run typecheck`, `bun run lint`, `bun run test` (29 files / 256 specs).

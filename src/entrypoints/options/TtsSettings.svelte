@@ -281,26 +281,41 @@
         {/if}
 
         <div class="sm:col-span-2">
-          <label class="field">
-            <span>Model</span>
-            <input
-              class="input mono glass-focus"
-              list="tts-models"
-              bind:value={model}
-              placeholder="gpt-4o-mini-tts"
+          {#if presetId === 'custom'}
+            <label class="field">
+              <span>Model id</span>
+              <input
+                class="input mono glass-focus"
+                list="tts-models"
+                bind:value={model}
+                placeholder="the audio model your endpoint serves"
+              />
+              <datalist id="tts-models">
+                {#each modelSuggestions as modelId (modelId)}
+                  <option value={modelId}></option>
+                {/each}
+              </datalist>
+              <span class="text-[10.5px] text-[var(--fg-faint)]">
+                Custom endpoints expose no model catalogue, so this one id is typed by hand.
+              </span>
+              {#if errors.model}
+                <span class="block text-[11.5px] text-[var(--danger)]">{errors.model}</span>
+              {/if}
+            </label>
+          {:else}
+            <GlassSelect
+              label="Model"
+              value={model}
+              options={modelSuggestions.map((modelId) => ({ value: modelId, label: modelId }))}
+              onchange={(event) => (model = (event.currentTarget as HTMLSelectElement).value)}
             />
-            <datalist id="tts-models">
-              {#each modelSuggestions as modelId (modelId)}
-                <option value={modelId}></option>
-              {/each}
-            </datalist>
-            <span class="text-[10.5px] text-[var(--fg-faint)]">
+            <span class="mt-1 block text-[10.5px] text-[var(--fg-faint)]">
               An audio model, not a chat model — pick one your endpoint serves.
             </span>
             {#if errors.model}
               <span class="block text-[11.5px] text-[var(--danger)]">{errors.model}</span>
             {/if}
-          </label>
+          {/if}
         </div>
 
         <div class="sm:col-span-2">
