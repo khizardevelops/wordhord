@@ -11,6 +11,8 @@ telling the human.
 | `dexie` | 4.4.7 |
 | `ts-fsrs` | 6.0.1 |
 | `@internationalized/date` | 3.12.4 |
+| `sql.js` | 1.17.0 |
+| `jszip` | 3.10.2 |
 
 ## Development
 
@@ -33,6 +35,7 @@ telling the human.
 | `prettier-plugin-svelte` | 4.2.0 |
 | `@types/chrome` | 0.3.10 |
 | `@types/node` | 26.6.11 |
+| `@types/sql.js` | 1.16.1 |
 
 ## Deliberate deviations from "latest stable"
 
@@ -48,4 +51,9 @@ telling the human.
   and moved to `src/ui/sveltebits/`). It adds no npm dependency; the canvas is plain
   DOM/canvas code and is lazy-loaded by the dashboard.
 - Node runtime used for tooling: 22.22.3.
-- Browser target for this phase: Chrome MV3 (`chrome` WXT target only).
+- Phase 3 Part B: `sql.js` (SQLite compiled to wasm) and `jszip` build the `.apkg`
+  export; `@types/sql.js` supplies its types. The wasm module ships as a 688 kB asset
+  fetched only when the user asks for a package, and the extension CSP adds
+  `'wasm-unsafe-eval'` so it can instantiate.
+- Browser target for this phase: Chrome MV3 (`chrome` WXT target only); Firefox parity
+  arrives in Phase 3 Part C.

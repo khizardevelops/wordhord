@@ -7,13 +7,14 @@ Describe how the project works right now. Keep this present-tense and accurate. 
 ## Current State
 
 Phase 1 (Chrome MV3 MVP) is implemented and verified on `phase-1-mvp`; Phase 2 (dashboard,
-TTS, stats, data tools) is implemented on `phase-2-dashboard`. Phase 3 Part A (two-way Anki
-sync) is implemented on `phase-3-anki-firefox`; Parts B (`.apkg`) and C (Firefox) are not
-started. The tree builds, typechecks, lints and passes 237 Vitest tests. The Phase 1
-browser harness (35 checks) and dashboard harness (25 checks) were re-run after the Phase 3
-changes and pass. Dev mode is one command (`bun run dev`) and hot-reloads. Visual
-judgement (popover placement, wave animation, new options nav/sync UI), a real AnkiConnect,
-real BYOK keys and speech with installed voices remain unverified.
+TTS, stats, data tools) on `phase-2-dashboard`; Phase 3 Part A (two-way Anki sync) merged
+into `main` as `e60cfe1`. Phase 3 Part B (`.apkg` export) is implemented on
+`phase-3-apkg`; Part C (Firefox) is not started. The tree builds, typechecks, lints and
+passes 253 Vitest tests. The Phase 1 browser harness (35 checks) and the dashboard harness
+(31 checks, now including a `.apkg` round trip) pass. Dev mode is one command
+(`bun run dev`) and hot-reloads. Visual judgement (popover placement, wave animation,
+options/sync UI), a real AnkiConnect, real BYOK keys, an Anki import of the exported
+package and speech with installed voices remain unverified.
 
 ## Implemented
 
@@ -73,27 +74,39 @@ real BYOK keys and speech with installed voices remain unverified.
   `ByokOpenAiTts` posts to `/audio/speech` (404 → `tts-unsupported`).
 - **Manifest**: permissions `storage`, `activeTab`, `alarms`; `host_permissions`
   `http://127.0.0.1:8765/*`; `optional_host_permissions` `https://*/*`; content script
-  `all_frames: true`, `run_at: document_idle`. No `offscreen` or `wasm-unsafe-eval`.
-- **BYOK presets**: OpenAI, DeepSeek, Groq (`https://api.groq.com/openai/v1`,
-  `llama-3.3-70b-versatile`), OpenRouter, Custom. Speech uses a filtered preset list that
-  omits Groq because the preset is a chat model.
+  `all_frames: true`, `run_at: document_idle`. No `offscreen`. The extension CSP adds
+  `'wasm-unsafe-eval'` so the dashboard's on-demand `.apkg` export can start sql.js.
+- **BYOK presets**: OpenAI, DeepSeek, Groq (`https://api.groq.com/openai/v1`), OpenRouter,
+  Custom — each with only an id, label and base URL. Speech uses a filtered preset list
+  (`BYOK_TTS_PRESETS`) that keeps OpenAI and Custom.
 - **Collection sync badge** derived from `ankiNoteId` / `ankiPushFailedAt` /
   `ankiSyncStatus`: synced, pending push, pull pending, conflict.
+- **`.apkg` export** (`adapters/anki/apkg-{builder,schema,schema-types,notetype,format}.ts`):
+  builds a schema-11 `collection.anki2` with `sql.js` and zips it with `jszip` plus an
+  empty `media` entry. Anki's `crt` is left 0 so due dates are written as
+  `unix_seconds - 1e9` (an absolute timestamp Anki understands); note ids are
+  `exportSeconds * 1000 + index`, and `guid` is the card id, so Anki's GUID-based
+  import updates notes instead of duplicating them. `csum` is SHA-1 via `crypto.subtle`
+  (works in pages and workers). Cards keep their schedule (`crt`-independent due, interval,
+  reps, lapses, queue); cards without translations are skipped. Built in the dashboard
+  page on demand, so the 688 kB wasm asset is only fetched when asked for.
 
 ## Missing Or Partial
 
 - Layout/positioning, focus behaviour and the wave animation are only asserted through the
   DOM, never judged visually; a real Anki install, real BYOK keys and real TTS voices have
   not been exercised.
-- Phase 3 Parts B (`.apkg`) and C (Firefox) are not started. The Phase 3 browser harness
-  has not been written or run; the Phase 1/dashboard harnesses predate these changes.
+- Phase 3 Part B's package has never been imported into a real Anki; the dashboard harness
+  only proves it opens as SQLite with the expected rows. Part C (Firefox) is not started and
+  Part A's sync paths have unit specs but no browser coverage.
 - Anki review history is not pulled (only latest state); Anki card `due` is approximated
   as `mod + interval` because AnkiConnect exposes no timestamped due for review cards.
 - The settings UX has no browser-level check of its own: "Load models" against a real
   provider, the Groq model list for the user's account, deck suggestions from a live Anki
   and the narrow/wide layouts are verified only by the options page loading without errors.
-- `docs/BROWSER_DIFFERENCES.md`, `docs/APKG_SCHEMA.md` and `docs/LICENSES.md` do not exist
-  yet (Phases 3 B/C and 4).
+- `docs/BROWSER_DIFFERENCES.md` and `docs/LICENSES.md` do not exist yet (Phases 3 C and 4).
+- The `.apkg` carries cards and their schedule, not the review log: Anki derives intervals
+  from the card rows on import, so per-review history stays in Wordhord's JSON export.
 
 ## Invariants
 

@@ -1,42 +1,13 @@
 import { normalizeTerm } from '../matching/normalize';
+import { escapeHeadword, POS_SUFFIX, unescapeHeadword } from './anki-front';
 import type { AnkiCardInfo } from './AnkiNote';
 import { KNOWN_INTERVAL_DAYS } from './cardState';
 import type { CardState, FSRSCardData, Pos } from './VocabCard';
-import { POS_VALUES } from './VocabCard';
 
 /**
  * Two-way sync vocabulary: identity round-tripping, Anki state mapping and the one
  * conflict rule. Kept pure and framework-free so the engine and specs can share it.
  */
-
-/**
- * Parentheses and backslashes in a lemma are escaped before the pos suffix is appended.
- * That is what makes `parseAnkiFront(serializeAnkiFront(lemma, pos))` exact even when
- * the headword itself ends in something that looks like a part of speech.
- */
-function escapeHeadword(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
-}
-
-function unescapeHeadword(value: string): string {
-  let result = '';
-  for (let index = 0; index < value.length; index += 1) {
-    const char = value[index];
-    if (char === '\\' && index + 1 < value.length) {
-      const next = value[index + 1];
-      if (next === '\\' || next === '(' || next === ')') {
-        result += next;
-        index += 1;
-        continue;
-      }
-    }
-    result += char;
-  }
-  return result;
-}
-
-const SUFFIXED_POS = POS_VALUES.filter((pos) => pos !== 'other');
-const POS_SUFFIX = new RegExp(`\\s\\((${SUFFIXED_POS.join('|')})\\)$`);
 
 /** Anki dedup key: `lemma (pos)`, with `other` dropping the suffix (context § 5.1). */
 export function serializeAnkiFront(lemma: string, pos: Pos): string {
