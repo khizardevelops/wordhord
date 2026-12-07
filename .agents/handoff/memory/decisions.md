@@ -107,6 +107,16 @@ Record settled decisions and the reasoning behind them.
   `<datalist>` holding only what the provider's `/models` returned (plus the current value
   so it can be corrected). Free typing stays possible (BCP-47 tags and model ids are open-ended),
   so `<datalist>` is used rather than a closed `<select>`.
+- **No copyleft data or code enters the extension.** See memo
+  `docs/OFFLINE_TRANSLATION_DECISION.md`: Wiktionary/Kaikki data (CC BY-SA 4.0) ships as
+  **separate, downloadable pack files** published under the same license (ShareAlike is
+  satisfied by the pack, not by the app), FreeDict was rejected for GPL-2.0-or-later, and
+  Yomitan's deinflection tables must not be copied (Yomitan is GPL-3.0) — our own rule
+  tables are written from grammar. The Bergamot engine/models are MPL-2.0.
+- **Translation is word-level by design.** The card stores lemma + POS + senses + example,
+  so a dictionary is the right offline primitive; NMT is reserved for a future
+  sentence/phrase mode. This is why the memo ranks the per-pair dictionary above on-device
+  NMT even though both are feasible.
 - **Provider model lists are fetched in the background** (`ListProviderModels` →
   `adapters/translation/provider-models.ts` → `GET {baseUrl}/models`). Only the background
   performs network I/O; the options page requests the origin permission first and shows a

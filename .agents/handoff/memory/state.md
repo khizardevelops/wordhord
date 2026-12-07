@@ -6,15 +6,23 @@ Describe how the project works right now. Keep this present-tense and accurate. 
 
 ## Current State
 
-Phase 1 (Chrome MV3 MVP) is implemented and verified on `phase-1-mvp`; Phase 2 (dashboard,
-TTS, stats, data tools) on `phase-2-dashboard`; Phase 3 Part A (two-way Anki sync) merged
-into `main` as `e60cfe1`. Phase 3 Part B (`.apkg` export) is implemented on
-`phase-3-apkg` (commit `3f3b379`) and Phase 3 Part C (Firefox parity) on `phase-3-firefox`.
-The tree typechecks, lints, passes 256 Vitest tests and builds for both browsers. The Phase 1 browser harness (35 checks) and the dashboard harness
-(31 checks, now including a `.apkg` round trip) pass. Dev mode is one command
-(`bun run dev`) and hot-reloads. Visual judgement (popover placement, wave animation,
-options/sync UI), a real AnkiConnect, real BYOK keys, an Anki import of the exported
-package and speech with installed voices remain unverified.
+Phases 1–3 are merged into `main` (`e912554`): Chrome MV3 MVP, the dashboard (TTS, stats,
+import/export), two-way Anki sync, `.apkg` export and Firefox MV3 parity. The tree
+typechecks, lints, passes 256 Vitest tests and builds for both browsers; the Phase 1
+browser harness (35 checks) and the dashboard harness (31 checks, including a `.apkg`
+round trip) pass. Dev mode is one command (`bun run dev`) and hot-reloads.
+
+Phase 4 (offline translation) is at the **Part A stop gate**: the research memo
+`docs/OFFLINE_TRANSLATION_DECISION.md` on branch `phase-4-offline-translation` proposes
+three workstreams — C (honest builtin `Translator`), B (opt-in per-pair dictionary +
+sentence pack, measured at 0.7 MB for es→en) and A (Bergamot wasm NMT, ~34 MB per
+direction, deferred). No Part B code exists. **Nothing offline ships yet**: translation
+is still BYOK → Chrome builtin → external link.
+
+Still unverified by a human: visual judgement (popover placement, wave animation,
+options/sync UI), a real AnkiConnect round-trip including importing an exported `.apkg`,
+real BYOK/Groq calls on this machine, Firefox loaded via `about:debugging`, and speech
+with installed voices.
 
 ## Implemented
 
