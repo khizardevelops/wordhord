@@ -6,19 +6,18 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Now
 
-1. Browser-verify Phase 3 Part A with the CDP harnesses: fake AnkiConnect pull/push,
-   orphan clearing, conflict resolution, options sync toggles, collection sync badge.
-   Add these checks to `.cache/e2e.mjs` / a Phase 3 harness before committing.
-2. Human acceptance for the settings page: layout at narrow/wide widths, show/hide key in
-   translation and speech, inline delete confirm, "Load models" against a real Groq key
-   (the reported failure), Test connection round-trip, deck suggestions from live Anki.
-3. Record acceptance results in `memory/last-session.md`; file failures in
-   `references/bugs.md`.
+1. Human acceptance for `.apkg`: import `.cache/dash-profile/exported.apkg` (produced by
+   `node .cache/e2e-dashboard.mjs`) into a real Anki, confirm 2 cards land in
+   `LanguageImmersion::es`, grade one, then re-export and re-import to prove the stable
+   note ids update instead of duplicating.
+2. Browser-check Phase 3 Part A sync paths (pull, push, orphan clearing, conflict ties,
+   sync toggles) in a harness; the engine has unit specs but no browser coverage yet.
+3. Human acceptance for the settings page: narrow/wide layout, show/hide key, "Load
+   models" against the real Groq key, Test connection, deck suggestions from live Anki.
 
 ## Next
 
-- Phase 3 Part B: `.apkg` export via `sql.js` + `jszip` in the dashboard, with documented
-  schema source; then Part C: WXT Firefox target, `docs/BROWSER_DIFFERENCES.md`.
+- Phase 3 Part C: WXT Firefox target, `docs/BROWSER_DIFFERENCES.md`, AMO zip.
 - Human checks for Phase 1/2 that automation cannot judge: popover placement at scroll
   edges, focus return, real AnkiConnect round-trip, installed voices.
 - Consider extracting the duplicated `send()` client from `content/messaging.ts` into
@@ -30,5 +29,9 @@ Track current actionable work. Keep this scoped and ordered.
 - Phase 2 dashboard (`phase-2-dashboard`): shell, review, collection, TTS, stats,
   import/export; 207 specs and 25 dashboard browser checks.
 - Phase 3 Part A on `phase-3-anki-firefox`: two-way sync engine, adaptive polling,
-  options sync UI, collection sync badge, Groq preset + settings UX; 236 specs,
-  typecheck/lint/build green.
+  options sync UI, collection sync badge, settings UX; 236 specs.
+- Settings model list now comes only from the provider's `GET /models` (commit `e60cfe1`);
+  verified against the real Groq key, which reports 4 chat models.
+- Phase 3 Part B on `phase-3-apkg`: `.apkg` export (schema 11 via `sql.js` + `jszip`),
+  Data page button, CSP wasm allowance, 253 specs and 31 dashboard browser checks
+  (package round-tripped through SQLite in the harness).

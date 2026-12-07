@@ -24,7 +24,7 @@ bun run dev:browser  # once: downloads Chrome for Testing into .cache/browsers
 bun run dev          # dev server + opens a browser with the extension + HMR
 bun run build        # chrome-mv3 production build -> .output/chrome-mv3
 bun run typecheck    # tsc --noEmit
-bun run test         # vitest run (244 specs)
+bun run test         # vitest run (253 specs)
 bun run lint         # eslint .
 bun run format       # prettier --write .
 ```
@@ -45,7 +45,19 @@ Surfaces (extension id from `chrome://extensions`):
 - `chrome-extension://<id>/dashboard.html` — full-tab dashboard
 - `chrome-extension://<id>/options.html` — settings
 
-Phase 3 adds `bun run build:firefox` and `bun run zip:firefox`.
+Acceptance scripts (headless Chrome for Testing via CDP; start them after `bun run build`):
+
+```bash
+node .cache/e2e.mjs            # Phase 1 flow, 35 checks (fakes AnkiConnect on 127.0.0.1:8765)
+node .cache/e2e-dashboard.mjs  # Phase 2/3 dashboard, 31 checks incl. the .apkg round trip
+node .cache/apkg-inspect.mjs .cache/dash-profile  # read a package back with SQLite
+```
+
+`.cache/e2e-dashboard.mjs` writes the exported package to `.cache/dash-profile/exported.apkg`
+by capturing the download in-page, then reopens it with `sql.js` to assert schema, notes,
+cards and orphans. Real-Anki acceptance is still manual.
+
+Phase 3 Part C adds `bun run build:firefox` and `bun run zip:firefox`.
 
 ## Frontend
 

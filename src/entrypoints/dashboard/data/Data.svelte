@@ -12,6 +12,7 @@
   import ConfirmDialog from '../../../ui/components/ConfirmDialog.svelte';
   import HairlineButton from '../../../ui/components/HairlineButton.svelte';
   import EmptyState from '../../../ui/components/EmptyState.svelte';
+  import { buildApkg } from '../../../adapters/anki/apkg-builder';
   import { parseCsv, toCsv } from '../collection/collection-logic';
   import {
     buildExportFile,
@@ -35,6 +36,7 @@
   let importName = $state('');
   let importMode = $state('merge');
   let importing = $state(false);
+  let exportingApkg = $state(false);
   let csvErrors = $state<string[]>([]);
 
   let eraseOpen = $state(false);
@@ -46,7 +48,9 @@
     { value: 'overwrite', label: 'Overwrite — replace everything' },
   ];
 
-  const diff = $derived(importFile ? diffImport(importFile, cards, importMode as ImportMode) : null);
+  const diff = $derived(
+    importFile ? diffImport(importFile, cards, importMode as ImportMode) : null,
+  );
 
   onMount(async () => {
     const [cardsResult, settingsResult] = await Promise.all([
@@ -59,7 +63,7 @@
     loading = false;
   });
 
-  function download(content: string, filename: string, type: string): void {
+  function download(content: BlobPart, filename: string, type: string): void {
     const url = URL.createObjectURL(new Blob([content], { type }));
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -86,6 +90,26 @@
   function exportCsv(): void {
     download(toCsv(cards), filename('csv'), 'text/csv');
     notice = `CSV export: ${cards.length} cards (UTF-8 with BOM).`;
+  }
+
+  async function exportApkg(): Promise<void> {
+    exportingApkg = true;
+    error = null;
+    try {
+      // Built in this page rather than the worker: sql.js needs a 1 MB wasm module,
+      // which is only worth downloading when the user actually asks for a package.
+      const result = await buildApkg({ profile, cards, exportedAt: new Date() });
+      download(result.bytes, filename('apkg'), 'application/octet-stream');
+      notice =
+        `Anki package: ${result.cards} card${result.cards === 1 ? '' : 's'} in deck ` +
+        `${result.deck}${result.skipped > 0 ? `, ${result.skipped} skipped (no translations)` : ''}.` +
+        ' Import it in Anki with File → Import.';
+    } catch (cause) {
+      error =
+        cause instanceof Error ? `Anki package failed: ${cause.message}` : 'Anki package failed';
+    } finally {
+      exportingApkg = false;
+    }
   }
 
   async function readFile(event: Event, kind: 'json' | 'csv'): Promise<void> {
@@ -203,7 +227,9 @@
     </p>
   {/if}
   {#if notice}
-    <p class="rounded-lg bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-700 dark:text-emerald-300">
+    <p
+      class="rounded-lg bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-700 dark:text-emerald-300"
+    >
       {notice}
     </p>
   {/if}
@@ -212,15 +238,26 @@
     <GlassCard>
       <h2 class="text-[14px] font-semibold">Export</h2>
       <p class="mt-1 text-[12px] text-[var(--glass-text-muted)]">
-        JSON keeps profiles, cards, review history and settings. Settings are exported with
-        every API key removed and <span class="glass-mono">redacted: true</span> in the file.
+        JSON keeps profiles, cards, review history and settings. Settings are exported with every
+        API key removed and <span class="glass-mono">redacted: true</span> in the file.
       </p>
-      <div class="mt-3 flex gap-2">
+      <div class="mt-3 flex flex-wrap gap-2">
         <HairlineButton variant="primary" onclick={exportJson}>Export JSON</HairlineButton>
-        <HairlineButton onclick={exportCsv} disabled={cards.length === 0}>Export CSV</HairlineButton>
+        <HairlineButton onclick={exportCsv} disabled={cards.length === 0}>
+          Export CSV
+        </HairlineButton>
+        <HairlineButton onclick={exportApkg} disabled={cards.length === 0 || exportingApkg}>
+          {exportingApkg ? 'Packaging…' : 'Export Anki .apkg'}
+        </HairlineButton>
       </div>
       <p class="mt-2 text-[11px] text-[var(--glass-text-muted)]">
         {cards.length} card{cards.length === 1 ? '' : 's'} in this profile.
+      </p>
+      <p class="mt-1 text-[11px] text-[var(--glass-text-muted)]">
+        The <span class="glass-mono">.apkg</span> is the offline fallback when AnkiConnect is not
+        running: it carries this profile's cards, their schedule and the Wordhord note type into
+        deck <span class="glass-mono">{profile.ankiDeck}</span>. Import it in Anki with File →
+        Import; re-exporting updates the same notes instead of duplicating them.
       </p>
     </GlassCard>
 
@@ -230,7 +267,9 @@
         <p class="mt-2 text-[12px] text-[var(--glass-text-muted)]">Loading…</p>
       {:else}
         <div class="mt-3 flex flex-wrap gap-2">
-          <label class="glass-focus cursor-pointer rounded-lg border border-[var(--glass-border)] px-3 py-1.5 text-[13px]">
+          <label
+            class="glass-focus cursor-pointer rounded-lg border border-[var(--glass-border)] px-3 py-1.5 text-[13px]"
+          >
             Import JSON
             <input
               type="file"
@@ -239,7 +278,9 @@
               onchange={(event) => readFile(event, 'json')}
             />
           </label>
-          <label class="glass-focus cursor-pointer rounded-lg border border-[var(--glass-border)] px-3 py-1.5 text-[13px]">
+          <label
+            class="glass-focus cursor-pointer rounded-lg border border-[var(--glass-border)] px-3 py-1.5 text-[13px]"
+          >
             Import CSV
             <input
               type="file"
@@ -286,7 +327,9 @@
       Erase every profile, card, review log and setting from this device. Export first.
     </p>
     <div class="mt-3">
-      <HairlineButton variant="danger" onclick={() => (eraseOpen = true)}>Erase all data</HairlineButton>
+      <HairlineButton variant="danger" onclick={() => (eraseOpen = true)}>
+        Erase all data
+      </HairlineButton>
     </div>
   </GlassCard>
 

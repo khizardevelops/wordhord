@@ -75,18 +75,31 @@ Record settled decisions and the reasoning behind them.
   `model_not_found` on the user's Groq account and the replacement guesses were equally
   unverifiable, so hardcoded lists were removed outright: the model suggestions are exactly
   the provider's `GET /models` answer for the user's key. A spec asserts presets contain
-  only `id`, `label` and `baseUrl`, so a fabricated list cannot creep back in.
+  only `id`, `label` and `baseUrl`, so a fabricated list cannot creep back in. The live
+  Groq answer (4 chat models) and a real translation through `allam-2-7b` were verified.
+- **`.apkg` is built in the dashboard page, not the worker.** It needs a 688 kB SQLite wasm
+  module; keeping it out of the service worker and off the initial page load means the
+  bundle grows only when a package is requested. The extension CSP therefore allows
+  `'wasm-unsafe-eval'` (WebAssembly only, no string-to-JS eval).
+- **Package ids are deterministic and `guid` is the card id**, so Anki's GUID-based import
+  updates the same notes instead of duplicating them on re-export. Note ids are
+  `exportSeconds * 1000 + index`, distinct from real Anki ids.
+- **Anki's `crt` is written as the 0 sentinel** instead of a guessed collection-creation
+  day. With `crt === 0` Anki treats a card's due value as an absolute timestamp, so due
+  dates are written as `unixSeconds - 1e9` and the schedule survives without decoding
+  `crt`. The deck record keeps its full `Parent::Child` name because Anki rebuilds the
+  hierarchy from it.
 - **Speech offers OpenAI and Custom only** (`BYOK_TTS_PRESETS`). The other presets are chat
   models with no `/audio/speech` endpoint, so offering them only produced a predictable
   "unsupported" error. Speech has its own model defaults (`gpt-4o-mini-tts`, `tts-1`,
-  `tts-1-hd`) because the shared preset model is a chat model.
+  `tts-1-hd`) because chat catalogue answers say nothing about speech support.
 - **Options page favours guidance over a bare form**: sticky section nav, one-line
   descriptions, a current-provider summary, show/hide for the key draft, and inline delete
   confirmation instead of a blocking `window.confirm`.
 - **Settings are dropdown-first**: languages come from `options/language-options.ts`, decks
   from the Anki status response, providers from the preset list, and models from a
-  `<datalist>` holding the preset's suggestions, any models fetched from the provider, and
-  the current value. Free typing stays possible (BCP-47 tags and model ids are open-ended),
+  `<datalist>` holding only what the provider's `/models` returned (plus the current value
+  so it can be corrected). Free typing stays possible (BCP-47 tags and model ids are open-ended),
   so `<datalist>` is used rather than a closed `<select>`.
 - **Provider model lists are fetched in the background** (`ListProviderModels` →
   `adapters/translation/provider-models.ts` → `GET {baseUrl}/models`). Only the background

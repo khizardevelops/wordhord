@@ -18,6 +18,12 @@ export default defineConfig({
     // `alarms` drives Phase 3's adaptive Anki polling. `offscreen` stays absent:
     // speechSynthesis runs in the requesting page, not the service worker.
     permissions: ['storage', 'activeTab', 'alarms'],
+    // Chrome's default extension CSP omits 'wasm-unsafe-eval', so sql.js (used by the
+    // on-demand .apkg export on the dashboard) cannot instantiate its wasm module.
+    // 'wasm-unsafe-eval' permits WebAssembly without allowing string-to-JS eval.
+    content_security_policy: {
+      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
+    },
     // AnkiConnect is the only fixed-price host permission. Everything else (BYOK
     // providers) is requested per-origin via optional host permissions.
     host_permissions: ['http://127.0.0.1:8765/*'],

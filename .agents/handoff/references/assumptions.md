@@ -22,6 +22,13 @@ Record what this project takes as true but has not proven. An assumption written
   actually call (unverified — `llama-3.3-70b-versatile` was already rejected with
   `model_not_found`).
 - `chrome.alarms` minimums do not clamp our 5/30 min periods in current Chrome.
+- Anki treats a `.apkg` whose `col.crt` is 0 as "collection created at epoch" and reads
+  card `due` values written as `unixSeconds - 1e9` as absolute timestamps. Guaranteed by
+  `rslib`'s schema-11 import code, but never exercised against a real Anki build.
+- Anki's GUID-based import matches our `guid` (the card id, a UUID) and updates the note
+  instead of creating a second one. Only Anki's importer can confirm this end to end.
+- Writing the deck record with its full `Parent::Child` name makes Anki place the cards
+  in that nested deck, as `lang/decks.rs` derives the hierarchy from deck names.
 
 ## Needs Verification
 
@@ -29,6 +36,10 @@ Record what this project takes as true but has not proven. An assumption written
   Custom endpoints and that every listed id is accepted by `/chat/completions`. Verified for
   Groq with the user's key (four chat models; a real translation through `allam-2-7b`
   parsed cleanly).
+
+- That an exported `.apkg` imports into a real Anki with 2 cards in the right deck and
+  that re-importing an updated export modifies those notes rather than adding new ones.
+  Headless verification stops at the SQLite layer (`.cache/e2e-dashboard.mjs`).
 
 - **Everything in the Phase 1 acceptance script** — nothing has been run in a real browser.
 - That the popover stays inside the viewport at scroll edges and above the fold.

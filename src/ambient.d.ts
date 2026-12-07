@@ -1,6 +1,11 @@
 // Vite's `?inline` suffix returns a CSS module's text instead of injecting it.
 // Plain `import './x.css'` is a side-effect import handled by the bundler.
 declare module '*.css';
+// A `?url` import resolves to the asset's public URL (sql.js' wasm lands next to the bundle).
+declare module '*?url' {
+  const url: string;
+  export default url;
+}
 declare module '*?inline' {
   const css: string;
   export default css;
