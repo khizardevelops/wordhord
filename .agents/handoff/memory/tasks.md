@@ -35,6 +35,6 @@ Track current actionable work. Keep this scoped and ordered.
 - Phase 3 Part B on `phase-3-apkg` (`3f3b379`): `.apkg` export (schema 11 via `sql.js` +
   `jszip`), Data page button, CSP wasm allowance, 31 dashboard browser checks
   (package round-tripped through SQLite in the harness).
-- Phase 3 Part C on `phase-3-firefox`: Firefox MV3 target, event-page parity,
+- Phase 3 Part C on `phase-3-firefox` (`e2ec774`): Firefox MV3 target, event-page parity,
   `extensionApi()` shim, cross-browser guard spec, `docs/BROWSER_DIFFERENCES.md`, AMO zip;
   256 specs, both builds green.
