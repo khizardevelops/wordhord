@@ -22,9 +22,11 @@ Scripts (all exist now):
 ```bash
 bun run dev:browser  # once: downloads Chrome for Testing into .cache/browsers
 bun run dev          # dev server + opens a browser with the extension + HMR
-bun run build        # chrome-mv3 production build -> .output/chrome-mv3
+bun run build        # chrome-mv3 production build -> .output/chrome-mv3 (alias build:chrome)
+bun run build:firefox # firefox-mv3 event-page build -> .output/firefox-mv3
+bun run zip:firefox  # AMO archive .output/wordhord-<version>-firefox.zip (+ sources zip)
 bun run typecheck    # tsc --noEmit
-bun run test         # vitest run (253 specs)
+bun run test         # vitest run (256 specs)
 bun run lint         # eslint .
 bun run format       # prettier --write .
 ```
@@ -57,7 +59,7 @@ node .cache/apkg-inspect.mjs .cache/dash-profile  # read a package back with SQL
 by capturing the download in-page, then reopens it with `sql.js` to assert schema, notes,
 cards and orphans. Real-Anki acceptance is still manual.
 
-Phase 3 Part C adds `bun run build:firefox` and `bun run zip:firefox`.
+Firefox: `about:debugging` → This Firefox → Load Temporary Add-on → `.output/firefox-mv3/manifest.json`.
 
 ## Frontend
 

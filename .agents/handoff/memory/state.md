@@ -9,8 +9,8 @@ Describe how the project works right now. Keep this present-tense and accurate. 
 Phase 1 (Chrome MV3 MVP) is implemented and verified on `phase-1-mvp`; Phase 2 (dashboard,
 TTS, stats, data tools) on `phase-2-dashboard`; Phase 3 Part A (two-way Anki sync) merged
 into `main` as `e60cfe1`. Phase 3 Part B (`.apkg` export) is implemented on
-`phase-3-apkg`; Part C (Firefox) is not started. The tree builds, typechecks, lints and
-passes 253 Vitest tests. The Phase 1 browser harness (35 checks) and the dashboard harness
+`phase-3-apkg` (commit `3f3b379`) and Phase 3 Part C (Firefox parity) on `phase-3-firefox`.
+The tree typechecks, lints, passes 256 Vitest tests and builds for both browsers. The Phase 1 browser harness (35 checks) and the dashboard harness
 (31 checks, now including a `.apkg` round trip) pass. Dev mode is one command
 (`bun run dev`) and hot-reloads. Visual judgement (popover placement, wave animation,
 options/sync UI), a real AnkiConnect, real BYOK keys, an Anki import of the exported
@@ -76,6 +76,13 @@ package and speech with installed voices remain unverified.
   `http://127.0.0.1:8765/*`; `optional_host_permissions` `https://*/*`; content script
   `all_frames: true`, `run_at: document_idle`. No `offscreen`. The extension CSP adds
   `'wasm-unsafe-eval'` so the dashboard's on-demand `.apkg` export can start sql.js.
+- **Two build targets**: `bun run build:chrome` (alias `build`) and `bun run build:firefox`
+  emit the same feature set; Firefox gets an event-page background (`background.scripts`)
+  instead of a service worker. `bun run zip:firefox` produces the AMO archive. Every module
+  reaches the extension API through `extensionApi()` (`src/shared/browser.ts`), and
+  `src/cross-browser.spec.ts` fails the build if a module pokes `chrome.*` directly or uses
+  a Chromium-only API. Differences and open manual checks live in
+  `docs/BROWSER_DIFFERENCES.md`.
 - **BYOK presets**: OpenAI, DeepSeek, Groq (`https://api.groq.com/openai/v1`), OpenRouter,
   Custom — each with only an id, label and base URL. Speech uses a filtered preset list
   (`BYOK_TTS_PRESETS`) that keeps OpenAI and Custom.
@@ -97,8 +104,8 @@ package and speech with installed voices remain unverified.
   DOM, never judged visually; a real Anki install, real BYOK keys and real TTS voices have
   not been exercised.
 - Phase 3 Part B's package has never been imported into a real Anki; the dashboard harness
-  only proves it opens as SQLite with the expected rows. Part C (Firefox) is not started and
-  Part A's sync paths have unit specs but no browser coverage.
+  only proves it opens as SQLite with the expected rows. The Firefox build has never been
+  loaded in Firefox, and Part A's sync paths have unit specs but no browser coverage.
 - Anki review history is not pulled (only latest state); Anki card `due` is approximated
   as `mod + interval` because AnkiConnect exposes no timestamped due for review cards.
 - The settings UX has no browser-level check of its own: "Load models" against a real

@@ -11,6 +11,10 @@ const chromeBinary = findBundledChrome();
 export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-svelte'],
+  // Chrome MV3 and Firefox MV3 (event page, not a service worker) are both first-class
+  // targets from Phase 3 Part C on; `bun run build:chrome` / `build:firefox` build either,
+  // and `bun run zip:firefox` produces the AMO-uploadable archive.
+  manifestVersion: 3,
   manifest: {
     name: 'Wordhord',
     description:

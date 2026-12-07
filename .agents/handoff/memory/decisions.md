@@ -89,6 +89,12 @@ Record settled decisions and the reasoning behind them.
   dates are written as `unixSeconds - 1e9` and the schedule survives without decoding
   `crt`. The deck record keeps its full `Parent::Child` name because Anki rebuilds the
   hierarchy from it.
+- **Firefox is a first-class target, not a fork.** Both browsers run the same modules; the
+  only browser-shaped pieces are one accessor (`extensionApi()` in `shared/browser.ts`),
+  one download helper (Firefox only honours `<a download>` on attached anchors) and the
+  existence of an event page instead of a worker. `webextension-polyfill` was not added:
+  both engines already return promises for the APIs used, and the guard spec
+  (`src/cross-browser.spec.ts`) enforces the boundary instead.
 - **Speech offers OpenAI and Custom only** (`BYOK_TTS_PRESETS`). The other presets are chat
   models with no `/audio/speech` endpoint, so offering them only produced a predictable
   "unsupported" error. Speech has its own model defaults (`gpt-4o-mini-tts`, `tts-1`,

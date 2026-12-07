@@ -6,56 +6,50 @@ Write a clear handoff for the next agent.
 
 ## Summary
 
-Phase 3 Part B (`.apkg` export) is implemented on branch `phase-3-apkg` and ready to
-commit: the Data page builds a schema-11 Anki package in the page with `sql.js` + `jszip`
-and downloads it. 253 specs, typecheck, lint and the Chrome build pass; `.cache/e2e.mjs`
-is 35/35 and `.cache/e2e-dashboard.mjs` is 31/31, the new checks capturing the download
-in-page and reopening it with SQLite (schema 11, one note and card per saved card, no
-orphans, `WordhordBasic` note type, deck `Testing::es`).
+Phase 3 Part B (`.apkg` export) was committed on `phase-3-apkg` (`3f3b379`), then Phase 3
+Part C (Firefox MV3 parity) was implemented on `phase-3-firefox`. Both builds are green:
+`.output/chrome-mv3` and `.output/firefox-mv3` (event page), plus the AMO archive from
+`bun run zip:firefox`. 29 files / 256 specs, typecheck, lint, `.cache/e2e.mjs` 35/35 and
+`.cache/e2e-dashboard.mjs` 31/31 pass.
 
-Part B was unblocked by two environment findings the hard way: Chrome's default
-extension CSP has no `'wasm-unsafe-eval'`, so sql.js could not start (fixed in
-`wxt.config.ts`), and `node:crypto` is bundled as an empty `{}` for extension pages, so
-the field checksum moved to `crypto.subtle`. Both were caught by the browser harness, not
-by unit tests.
+The one structural change of Part C: every module now reaches the extension API through
+`extensionApi()` (`src/shared/browser.ts`) instead of touching `chrome.*` directly, and
+`src/cross-browser.spec.ts` fails the suite if a module pokes a global directly or uses a
+Chromium-only API (`chrome.offscreen`, `getBackgroundPage`, `serviceWorker`, `scripting`).
+That spec is the regression net for the port; keep it green.
 
 ## Changed
 
-- `adapters/anki/apkg-schema.ts` (schema 11 DDL, `col` row insert), `apkg-schema-types.ts`,
-  `apkg-notetype.ts` (`WordhordBasic`: Front, Back, ContextSentence, SourceURL,
-  PartOfSpeech), `apkg-format.ts` (`fieldChecksum` via `crypto.subtle`, due timestamp
-  codec, `TIMESTAMP_DUE_OFFSET_MS`), `apkg-builder.ts` (`buildApkg` → zip bytes).
-- `src/core/domain/anki-front.ts` (new; moved out of adapters so the hexagon spec passes)
-  now owns `escapeHeadword`, `unescapeHeadword`, `POS_SUFFIX`, `serializeAnkiFront`,
-  `parseAnkiFront`; `anki-sync.ts` imports from it.
-- `dashboard/data/Data.svelte`: third button "Export Anki .apkg ($n)" with a packaging
-  spinner, a notice naming the deck, and an error prefix for failures.
-- `wxt.config.ts`: extension CSP `script-src 'self' 'wasm-unsafe-eval'`.
-- Dependencies `sql.js` 1.17.0, `jszip` 3.10.2, dev `@types/sql.js` 1.16.1; recorded in
-  `docs/VERSIONS.md` with the wasm/CSP rationale.
+- `wxt.config.ts`: `manifestVersion: 3` explicit; both targets build from one config.
+- `package.json`: `build:chrome` (alias `build`), `build:firefox`, `zip`, `zip:firefox`.
+- `src/shared/browser.ts` (new): `extensionApi()` and `extensionOrigin()`.
+- `src/shared/download.ts` (new): one download helper that attaches the anchor (Firefox
+  ignores `download` on detached anchors); Data, Collection and Options all use it.
+- `src/cross-browser.spec.ts` (new): three guard checks.
+- Options: the AnkiConnect CORS snippet now derives `moz-extension://<uuid>` at runtime
+  instead of reading a Chromium-shaped global.
+- `docs/BROWSER_DIFFERENCES.md` (new): 12 handled differences with file references, the
+  non-goals (AnkiDroid backend), and the manual checks still owed.
 
 ## Verified
 
-- `bun run test` 28 files / 253 specs, `bun run typecheck`, `bun run lint`,
-  `bun run build` (1.39 MB total, 688 kB wasm emitted as an asset).
-- `.cache/e2e.mjs` 35/35; `.cache/e2e-dashboard.mjs` 31/31 including the package round
-  trip and the assertion that the wasm is fetched only after the user asks for a package.
-- `node .cache/apkg-inspect.mjs .cache/dash-profile` prints the exported package: schema
-  11, `crt` 0, deck `Testing::es`, 5 fields, 2 notes / 2 cards, no orphans.
+- `bun run test` 29 files / 256 specs, `bun run typecheck`, `bun run lint`.
+- `bun run build:chrome`, `bun run build:firefox` (manifest has `background.scripts`, i.e.
+  an event page), `bun run zip:firefox` (562 kB extension + 867 kB sources zip).
+- `.cache/e2e.mjs` 35/35 and `.cache/e2e-dashboard.mjs` 31/31 on the Chrome build, run
+  twice each; the dashboard harness's `.apkg` check was made deterministic by waiting for
+  the captured bytes and remounting the Data tab before clicking.
 
 ## Tried But Did Not Finish
 
-- Real Anki import of the exported package, and the re-export-is-an-update behaviour.
-- A one-off experiment renaming the deck record to a nested `Parent::Child` name broke
-  the SQLite reopen with `SQLITE_NOTADB`; the cause was the throwaway script, not the
-  package, and the shipped builder writes the profile's full deck name (spec covers it).
-- No browser coverage for Part A's sync paths; they are unit-tested only.
+- Never loaded `.output/firefox-mv3` in a real Firefox (`about:debugging`).
+- No real Anki import of the exported package; no browser coverage of Part A's sync flows.
 
 ## Next Steps
 
-1. Commit Part B on `phase-3-apkg` (`docs/VERSIONS.md` and `.agents/handoff/` are updated
-   in the same commit), then branch for Phase 3 Part C (Firefox).
-2. Phase 3 Part C: add the `firefox` WXT target, check MV3 background/service-worker
-   differences, write `docs/BROWSER_DIFFERENCES.md`, build `bun run build:firefox`.
-3. Add browser checks for the Phase 3 Part A sync flows; import the package into a real
-   Anki and record the result here.
+1. Human acceptance: Firefox load + Phase 1 acceptance script, `moz-extension://` CORS
+   snippet against real Anki, AMO zip install; `.apkg` import into real Anki.
+2. Commit Part C on `phase-3-firefox` once those are recorded, then Phase 4 (offline
+   translation) per `docs/prompts/inception/04-offline-translation-prompt.md`.
+3. Optional: browser checks for the sync engine (pull/push/orphan/conflict) against the
+   fake AnkiConnect server in `.cache/e2e.mjs`.

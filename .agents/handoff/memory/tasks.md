@@ -6,18 +6,18 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Now
 
-1. Human acceptance for `.apkg`: import `.cache/dash-profile/exported.apkg` (produced by
+   `node .cache/e2e-dashboard.mjs`) into a real Anki, confirm 2 cards land in
    `node .cache/e2e-dashboard.mjs`) into a real Anki, confirm 2 cards land in
    `LanguageImmersion::es`, grade one, then re-export and re-import to prove the stable
    note ids update instead of duplicating.
 2. Browser-check Phase 3 Part A sync paths (pull, push, orphan clearing, conflict ties,
    sync toggles) in a harness; the engine has unit specs but no browser coverage yet.
-3. Human acceptance for the settings page: narrow/wide layout, show/hide key, "Load
+   models" against the real Groq key, Test connection, deck suggestions from live Anki.
    models" against the real Groq key, Test connection, deck suggestions from live Anki.
 
 ## Next
 
-- Phase 3 Part C: WXT Firefox target, `docs/BROWSER_DIFFERENCES.md`, AMO zip.
+- (nothing queued)
 - Human checks for Phase 1/2 that automation cannot judge: popover placement at scroll
   edges, focus return, real AnkiConnect round-trip, installed voices.
 - Consider extracting the duplicated `send()` client from `content/messaging.ts` into
@@ -32,6 +32,9 @@ Track current actionable work. Keep this scoped and ordered.
   options sync UI, collection sync badge, settings UX; 236 specs.
 - Settings model list now comes only from the provider's `GET /models` (commit `e60cfe1`);
   verified against the real Groq key, which reports 4 chat models.
-- Phase 3 Part B on `phase-3-apkg`: `.apkg` export (schema 11 via `sql.js` + `jszip`),
-  Data page button, CSP wasm allowance, 253 specs and 31 dashboard browser checks
+- Phase 3 Part B on `phase-3-apkg` (`3f3b379`): `.apkg` export (schema 11 via `sql.js` +
+  `jszip`), Data page button, CSP wasm allowance, 31 dashboard browser checks
   (package round-tripped through SQLite in the harness).
+- Phase 3 Part C on `phase-3-firefox`: Firefox MV3 target, event-page parity,
+  `extensionApi()` shim, cross-browser guard spec, `docs/BROWSER_DIFFERENCES.md`, AMO zip;
+  256 specs, both builds green.

@@ -6,6 +6,7 @@
   import type { ExtensionSettings } from '../../../core/domain/settings';
   import { DEFAULT_SETTINGS } from '../../../core/domain/settings';
   import { uuidv7 } from '../../../shared/ids';
+  import { downloadFile } from '../../../shared/download';
   import { send } from '../../content/messaging';
   import GlassCard from '../../../ui/components/GlassCard.svelte';
   import GlassSelect from '../../../ui/components/GlassSelect.svelte';
@@ -63,14 +64,6 @@
     loading = false;
   });
 
-  function download(content: BlobPart, filename: string, type: string): void {
-    const url = URL.createObjectURL(new Blob([content], { type }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  }
 
   function filename(extension: string): string {
     return `wordhord-${profile.targetLang}-${new Date().toISOString().slice(0, 10)}.${extension}`;
@@ -83,12 +76,12 @@
       return;
     }
     const file = buildExportFile(blob.value, settings);
-    download(JSON.stringify(file, null, 2), filename('json'), 'application/json');
+    downloadFile(JSON.stringify(file, null, 2), filename('json'), 'application/json');
     notice = 'JSON export downloaded — settings included, API keys stripped.';
   }
 
   function exportCsv(): void {
-    download(toCsv(cards), filename('csv'), 'text/csv');
+    downloadFile(toCsv(cards), filename('csv'), 'text/csv');
     notice = `CSV export: ${cards.length} cards (UTF-8 with BOM).`;
   }
 
@@ -99,7 +92,7 @@
       // Built in this page rather than the worker: sql.js needs a 1 MB wasm module,
       // which is only worth downloading when the user actually asks for a package.
       const result = await buildApkg({ profile, cards, exportedAt: new Date() });
-      download(result.bytes, filename('apkg'), 'application/octet-stream');
+      downloadFile(result.bytes, filename('apkg'), 'application/octet-stream');
       notice =
         `Anki package: ${result.cards} card${result.cards === 1 ? '' : 's'} in deck ` +
         `${result.deck}${result.skipped > 0 ? `, ${result.skipped} skipped (no translations)` : ''}.` +

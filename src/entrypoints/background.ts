@@ -1,4 +1,5 @@
 import { defineBackground } from 'wxt/utils/define-background';
+import { extensionApi } from '../shared/browser';
 import { AhoCorasick } from '../core/matching/aho-corasick';
 import { ScanPageService } from '../core/application/scan-page-service';
 import { SaveCardService, TranslateService } from '../core/application/translate-and-save-service';
@@ -152,14 +153,14 @@ export default defineBackground(() => {
       return;
     }
     const broadcast: SettingsChangedBroadcast = { type: 'SettingsChanged', settings };
-    const tabs = await chrome.tabs.query({});
+    const tabs = await extensionApi().tabs.query({});
     await Promise.all(
       tabs.map(async (tab) => {
         if (tab.id === undefined) {
           return;
         }
         try {
-          await chrome.tabs.sendMessage(tab.id, broadcast);
+          await extensionApi().tabs.sendMessage(tab.id, broadcast);
         } catch {
           // No content script in that tab (chrome:// pages, PDF viewer, etc.).
         }
@@ -220,11 +221,11 @@ export default defineBackground(() => {
 
   async function ensureAnkiAlarm(): Promise<void> {
     const periodInMinutes = currentPollPeriod();
-    const existing = await chrome.alarms.get(ANKI_ALARM_NAME);
+    const existing = await extensionApi().alarms.get(ANKI_ALARM_NAME);
     if (existing?.periodInMinutes === periodInMinutes) {
       return;
     }
-    await chrome.alarms.create(ANKI_ALARM_NAME, {
+    await extensionApi().alarms.create(ANKI_ALARM_NAME, {
       periodInMinutes,
       delayInMinutes: periodInMinutes,
     });
@@ -499,7 +500,7 @@ export default defineBackground(() => {
     }
   }
 
-  chrome.runtime.onMessage.addListener(
+  extensionApi().runtime.onMessage.addListener(
     (raw: unknown, sender, sendResponse: (response: Result<unknown, AppError>) => void) => {
       if (typeof raw !== 'object' || raw === null || !('type' in raw)) {
         return false;
@@ -514,7 +515,7 @@ export default defineBackground(() => {
     },
   );
 
-  chrome.alarms.onAlarm.addListener((alarm) => {
+  extensionApi().alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === ANKI_ALARM_NAME) {
       void runAnkiPoll();
     }
