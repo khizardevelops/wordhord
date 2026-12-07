@@ -37,6 +37,16 @@ Finished now:
 - `.cache/e2e-dashboard.mjs` updated for the redesign (no canvas is now the assertion,
   182 heatmap cells, Speech panel opened before its checks) and re-run.
 
+## Also this session: sync browser coverage
+
+Added `.cache/e2e-sync.mjs`, a stateful AnkiConnect double plus CDP driver for the Phase 3
+Part A paths. It cuts fresh local/server state between scenarios and checks: push of a
+local-only card (identity front + content + tag), pull of a new note (translations, context,
+queue→state, words, tagging), newer-Anki review adoption, newer-local review protection,
+`adoptSchedule` only calling `setSpecificValueOfCard` when opted in, orphan clearing without
+same-pass re-creation, and the `pull` / `pushGrades` toggles. 13/13 checks pass; no engine
+defects found.
+
 ## Verified
 
 - `bun run typecheck`, `bun run lint`, `bun run test` (29 files / 256 specs).

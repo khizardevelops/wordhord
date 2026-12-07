@@ -119,7 +119,8 @@ package and speech with installed voices remain unverified.
   not been exercised.
 - Phase 3 Part B's package has never been imported into a real Anki; the dashboard harness
   only proves it opens as SQLite with the expected rows. The Firefox build has never been
-  loaded in Firefox, and Part A's sync paths have unit specs but no browser coverage.
+  loaded in Firefox. Part A now has browser coverage against a stateful fake AnkiConnect
+  (`.cache/e2e-sync.mjs`, 13 checks), but not against a real Anki install.
 - Anki review history is not pulled (only latest state); Anki card `due` is approximated
   as `mod + interval` because AnkiConnect exposes no timestamped due for review cards.
 - The settings UX has no browser-level check of its own: "Load models" against a real

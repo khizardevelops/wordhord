@@ -14,9 +14,7 @@ Track current actionable work. Keep this scoped and ordered.
    `.cache/dash-profile/exported.apkg` (produced by `node .cache/e2e-dashboard.mjs`) into a
    real Anki, confirm 2 cards land in `LanguageImmersion::es`, grade one, then re-export and
    re-import to prove the stable note ids update instead of duplicating.
-4. Browser-check the Phase 3 Part A sync paths (pull, push, orphan clearing, conflict ties,
-   sync toggles); the engine has unit specs but no browser coverage yet.
-5. Settings sanity against a live provider/Anki: "Load models" with the real Groq key,
+4. Settings sanity against a live provider/Anki: "Load models" with the real Groq key,
    Test connection, deck suggestions from a running AnkiConnect.
 
 ## Next
@@ -30,6 +28,10 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Done
 
+- Phase 3 Part A now has browser coverage: `.cache/e2e-sync.mjs` (13 checks) drives a
+  stateful fake AnkiConnect through push, pull of a new note, newer-Anki adoption,
+  newer-local review protection, `adoptSchedule` opt-in, orphan clearing and the
+  `pull`/`pushGrades` toggles. No engine defects surfaced.
 - UI redesign continued: Speech panel rebuilt on glass components, `revealKey` crash fixed,
   light-mode tokens restored in the content-script Shadow DOM, review card blank/bold
   treatment, full-width heatmap, a11y warnings, real "last export" pill.
