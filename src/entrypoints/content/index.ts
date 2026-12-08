@@ -481,6 +481,12 @@ async function bootstrap(): Promise<void> {
   }
 
   async function handleSelection(event?: MouseEvent | KeyboardEvent): Promise<void> {
+    // Clicking a button inside the popover must never be treated as a new page selection:
+    // the browser may collapse the page selection first, which would close the pill before
+    // its own click handler runs.
+    if (event && isOverlayEvent(event)) {
+      return;
+    }
     const selection = document.getSelection();
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
       if (model.mode === 'pill') {

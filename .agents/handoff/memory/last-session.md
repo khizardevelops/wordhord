@@ -49,6 +49,11 @@ empty), and the chat-model name filter treated `safeguard` as a `guard` helper. 
 fixed. The live run now fetches five Groq chat models, auto-hydrates the saved picker,
 returns real dictionary senses for `banco`, and shows `Connected` after Test connection.
 
+A follow-up bug report showed the translate pill vanishing on click: the document `mouseup`
+listener treated the pill click as a new selection and closed it after the browser collapsed
+the page selection. `handleSelection` now ignores overlay-originated events, and the E2E
+harness dispatches the real mouse sequence before checking the pill stays open.
+
 All native `<select>` elements were then replaced by a custom `SelectMenu` listbox: themed
 opaque popover, selected check, press/arrow/Home/End/Escape keys, click-outside, and a
 `menuUp` mode for the in-page part-of-speech picker. It is used by GlassSelect, ModelPicker,
@@ -60,8 +65,9 @@ first pass showed dashboard text bleeding through.
 
 - `bun run typecheck`, `bun run lint`, `bun run test` (30 files / 269 specs).
 - `bun run build:chrome`, `bun run build:firefox`.
-- `.cache/e2e.mjs` 42/42: themed modifier dropdown opens, saves `Control`, restores Alt,
-  plus the phrase-selection and original checks.
+- `.cache/e2e.mjs` 43/43: adds a real mousedown/mouseup check that clicking into the
+  translate pill no longer dismisses it; themed modifier dropdown opens, saves `Control`,
+  restores Alt, plus the phrase-selection and original checks.
 - `.cache/e2e-dashboard.mjs` 35/35: Speech opens the themed audio-model list; translation
   still waits for a fetched list.
 - `.cache/e2e-groq.mjs` 6/6 against the live key: model list/filter, saved config, real

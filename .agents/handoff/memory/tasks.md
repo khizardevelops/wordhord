@@ -27,6 +27,8 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Done
 
+- Fixed the translate pill closing before its click handler ran: document `mouseup` now
+  ignores events inside the popover, so clicking the pill opens translation/info reliably.
 - All dropdowns are a custom `SelectMenu` listbox with themed opaque menus, keyboard
   navigation and a selected check. Replaced native selects in Settings, dashboard profile/
   sort/POS pickers, ModelPicker and the in-page part-of-speech picker. Restored the deleted

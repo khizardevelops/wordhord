@@ -56,6 +56,19 @@ Current bug entry:
 
 Keep a concise, verifiable history here. Add newly fixed bugs first.
 
+### BUG-008 — Clicking the translate pill dismissed it before translating
+- Fixed: 2026-12-08
+- Cause: the document `mouseup` listener treated any mouse release as a new selection. A
+  real click into the Shadow DOM pill first collapses the page selection in the browser, so
+  `handleSelection` closed the pill on `mouseup`; its own `click` never got to translate.
+  Programmatic `.click()` in the harness had bypassed the mouse sequence, hiding it.
+- Resolution: `handleSelection` now ignores events whose composed path is inside the popover
+  host, just like `handleClick`.
+- Verification: the E2E harness collapses the selection, dispatches real `mousedown`/`mouseup`
+  on the pill button, and asserts the button stays connected with the pill visible.
+- Reference: `src/entrypoints/content/index.ts`
+
+
 ### BUG-006 — Settings actions threw `setBusy is not defined`
 - Fixed: 2026-12-08
 - Cause: the "Glass on Solid" commit deleted the local `setBusy` helper while leaving its
