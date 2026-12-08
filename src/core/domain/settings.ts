@@ -20,6 +20,16 @@ export interface HighlightSettings {
   enabled: boolean;
 }
 
+/** Keyboard modifier that turns a selection into one phrase token. */
+export type SelectionModifierKey = 'Alt' | 'Shift' | 'Control' | 'Meta';
+
+export const SELECTION_MODIFIER_KEYS: readonly SelectionModifierKey[] = [
+  'Alt',
+  'Shift',
+  'Control',
+  'Meta',
+];
+
 export interface ExtensionSettings {
   activeProfileId: string | null;
   /** hostname -> enabled */
@@ -34,6 +44,8 @@ export interface ExtensionSettings {
   builtinTtsEnabled: boolean;
   /** Chosen `voiceURI`; null lets the browser pick the best matching voice. */
   ttsVoiceUri: string | null;
+  /** Hold this key while selecting text to keep the whole selection as one phrase. */
+  selectionModifierKey: SelectionModifierKey;
 }
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
@@ -51,6 +63,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   builtinTranslatorEnabled: true,
   builtinTtsEnabled: true,
   ttsVoiceUri: null,
+  selectionModifierKey: 'Alt',
 };
 
 export interface ByokProviderPreset {

@@ -6,15 +6,14 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Now
 
-1. Accept or commit the "Glass on Solid" UI branch (`ui-glass-foundation`); everything on
-   it is currently uncommitted.
-2. Human visual acceptance in real Chrome/Firefox: theme toggle persistence, popup and
-   in-page popover in both themes, Settings panels at narrow widths.
-3. Real-Anki acceptance for Phase 3: import
+1. Human visual acceptance in real Chrome/Firefox: theme toggle persistence, popup and
+   in-page popover in both themes, Settings panels at narrow widths, and the phrase
+   selection modifier with a real mouse/trackpad.
+2. Real-Anki acceptance for Phase 3: import
    `.cache/dash-profile/exported.apkg` (produced by `node .cache/e2e-dashboard.mjs`) into a
    real Anki, confirm 2 cards land in `LanguageImmersion::es`, grade one, then re-export and
    re-import to prove the stable note ids update instead of duplicating.
-4. Settings sanity against a live provider/Anki: "Load models" with the real Groq key,
+3. Settings sanity against a live provider/Anki: "Load models" with the real Groq key,
    Test connection, deck suggestions from a running AnkiConnect.
 
 ## Next
@@ -28,6 +27,10 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Done
 
+- Multi-word selection: `selectionModifierKey` setting + options card; modifier selection
+  translates one phrase token with `pos: phrase`; single-word selections and plain clicks
+  upgrade to the longest saved 2–4 word phrase; `MatchPhrases` background route; 13 helper
+  specs; browser harness now 41 checks. Fixed the mutation-pause/site-toggle repaint race.
 - Model fields are real pickers: the Translation model `<select>` is filled from the
   provider's `/models` answer (saved id kept visible until refresh), and the Speech panel
   uses a select for preset providers instead of asking for a typed model id.

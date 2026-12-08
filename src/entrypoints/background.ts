@@ -10,6 +10,7 @@ import { AnkiSyncService } from '../core/application/anki-sync-service';
 import { AnkiSyncEngine, AnkiSyncError } from '../adapters/anki/sync-engine';
 import { createLanguageProfile, syncConfigFor } from '../core/domain/LanguageProfile';
 import { matcherPatternsForCard } from '../core/domain/identity';
+import { normalizeTerm } from '../core/matching/normalize';
 import { createDatabase } from '../adapters/persistence/db';
 import { DexieVocabRepository } from '../adapters/persistence/dexie-vocab-repository';
 import { DexieProfileRepository } from '../adapters/persistence/dexie-profile-repository';
@@ -262,6 +263,32 @@ export default defineBackground(() => {
     switch (message.type) {
       case 'ScanText':
         return scanService.scan({ text: message.text, frameUrl: message.frameUrl });
+
+      case 'MatchPhrases':
+        return run(async () => {
+          const profile = await profiles.getActiveProfile();
+          if (!profile) {
+            return { match: null };
+          }
+          const active = await cards.listCards(profile.id);
+          const multiWord = new Map<string, { cardId: string; lemma: string }>();
+          for (const card of active) {
+            for (const form of [card.lemma, ...card.surfaceForms]) {
+              const trimmed = form.trim();
+              if (!/\s/.test(trimmed)) {
+                continue;
+              }
+              multiWord.set(normalizeTerm(trimmed), { cardId: card.id, lemma: trimmed });
+            }
+          }
+          for (const candidate of message.candidates) {
+            const hit = multiWord.get(normalizeTerm(candidate));
+            if (hit) {
+              return { match: hit };
+            }
+          }
+          return { match: null };
+        });
 
       case 'ResolveHit':
         return reviewService.cardView(message.cardId);

@@ -6,14 +6,13 @@ Describe how the project works right now. Keep this present-tense and accurate. 
 
 ## Current State
 
-An uncommitted **UI redesign** ("Glass on Solid") sits on the `ui-glass-foundation`
-branch on top of the merged Phase 3 work: new design tokens, `ThemeToggle`/`ToastHost`,
-the dashboard topbar + review/collection/stats/data restyle, the options sidebar panel
-layout, and a Speech panel rebuilt on the same component set. The dashboard browser
-harness (32 checks) and the Phase 1 harness (36 checks) both pass against it; screenshots
-of dashboard + settings in light and dark were reviewed. The content-script popover gets
+Work sits on stacked local branches: `ui-glass-foundation` ("Glass on Solid" redesign,
+committed as `51ddf34`), `phase-3-sync-checks` (docs + stateful sync harness, `9f4d02a`),
+`fix/model-picker` (real model `<select>`s, `a1b0a52`), and `feat/multiword-selection`
+(phrase selection + settings modifier). Nothing is pushed. The content-script popover gets
 its tokens from a `.wh-theme` wrapper inside its Shadow DOM, because `:root`/`html`
-selectors cannot match there. Nothing on the branch is committed yet.
+selectors cannot match there. Current verification is 269 Vitest specs, both builds, a
+41-check Phase 1 harness, a 32-check dashboard harness and a 13-check sync harness.
 
 Phase 1 (Chrome MV3 MVP) is implemented and verified on `phase-1-mvp`; Phase 2 (dashboard,
 TTS, stats, data tools) on `phase-2-dashboard`; Phase 3 Part A (two-way Anki sync) merged
@@ -114,6 +113,25 @@ package and speech with installed voices remain unverified.
   reps, lapses, queue); cards without translations are skipped. Built in the dashboard
   page on demand, so the 688 kB wasm asset is only fetched when asked for.
 
+## Phrase selection (`feat/multiword-selection`)
+
+- `ExtensionSettings.selectionModifierKey` (default `Alt`) is edited in Settings →
+  Translation → Page selection.
+- Holding that key while selecting text keeps the whole trimmed selection (Firefox
+  multi-range selections joined with spaces) as one token, opens the Translate popover
+  directly and sets part of speech `phrase` for saving. It bypasses single-word snapping.
+- A single-word selection without the modifier asks the background `MatchPhrases` for the
+  longest saved 2–4 word card around it (n-gram candidates stop at sentence punctuation);
+  a hit expands the anchor range to the whole phrase and opens that card, otherwise the
+  normal translate pill appears.
+- A plain click on an unhighlighted word looks up the same phrase candidates, then falls
+  back to a translate pill for the word. Links/buttons, modifiers, existing selections and
+  open overlays are left alone.
+- `rescan` now queues a pass when one is already in flight, rechecks site/profile/highlight
+  settings after the async scan, and lets settings-driven (`force`) passes bypass the
+  30-second mutation-storm pause. This fixed a real site-toggle bug where a paused page kept
+  its highlights.
+
 ## Missing Or Partial
 
 - Layout/positioning, focus behaviour and the wave animation are only asserted through the
@@ -125,6 +143,8 @@ package and speech with installed voices remain unverified.
   (`.cache/e2e-sync.mjs`, 13 checks), but not against a real Anki install.
 - Anki review history is not pulled (only latest state); Anki card `due` is approximated
   as `mod + interval` because AnkiConnect exposes no timestamped due for review cards.
+- Phrase selection has browser coverage for the modifier gesture, click-to-look-up and
+  saved-phrase expansion, but not for Firefox multi-range selection or non-Latin scripts.
 - The settings UX has no browser-level check of its own: "Load models" against a real
   provider, the Groq model list for the user's account, deck suggestions from a live Anki
   and the narrow/wide layouts are verified only by the options page loading without errors.

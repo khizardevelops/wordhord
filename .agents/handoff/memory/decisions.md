@@ -137,6 +137,15 @@ Record settled decisions and the reasoning behind them.
   writes patches through `SetSettings`, keeping the "background is the only writer to
   storage" rule.
 
+- **Multi-word selection is gesture-first.** Holding `selectionModifierKey` (default Alt)
+  treats the whole selection as one `phrase` token and opens translation directly; there is
+  no separate "add phrase" mode. Without the modifier, a single word or plain click asks the
+  background for the longest saved 2–4 word phrase around it and only falls back to the
+  word. Candidates stop at sentence punctuation and are compared with `normalizeTerm`, so
+  case/NFC differences do not matter. The background reads cards per lookup instead of
+  keeping another index; profile libraries are small enough that this stays a single Dexie
+  read and avoids a second matcher to invalidate.
+
 ## Rejected Options
 
 - shadcn-svelte CLI: its init assumes a standalone SvelteKit layout and rewrites the global

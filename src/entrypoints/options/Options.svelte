@@ -10,10 +10,12 @@
   import {
     BYOK_PRESETS,
     DEFAULT_SETTINGS,
+    SELECTION_MODIFIER_KEYS,
     isValidProviderBaseUrl,
     providerOriginPattern,
     type ByokProviderConfig,
     type ExtensionSettings,
+    type SelectionModifierKey,
   } from '../../core/domain/settings';
   import type { AnkiStatusResponse, AnkiSyncSummary } from '../../shared/protocol';
   import { extensionApi, extensionOrigin } from '../../shared/browser';
@@ -120,6 +122,17 @@
   let revealKey = $state(false);
   let fetchedModels = $state<string[]>([]);
   let testPill = $state<{ tone: 'ok' | 'warn' | 'err'; label: string } | null>(null);
+
+  const MODIFIER_LABELS: Record<SelectionModifierKey, string> = {
+    Alt: 'Alt / Option',
+    Shift: 'Shift',
+    Control: 'Ctrl',
+    Meta: 'Cmd / Meta',
+  };
+  const MODIFIER_OPTIONS = SELECTION_MODIFIER_KEYS.map((key) => ({
+    value: key,
+    label: MODIFIER_LABELS[key],
+  }));
 
   let deckDraft = $state('');
   let syncConfig = $state<ProfileSyncConfig>({ ...DEFAULT_PROFILE_SYNC });
@@ -978,6 +991,34 @@
               {/if}
             </div>
           {/if}
+
+          <div class="card pad mt-4">
+            <div class="section-head">
+              <h2 class="text-[14px]">Page selection</h2>
+              <span class="hint">one gesture for multi-word cards</span>
+            </div>
+            <div class="grid items-start gap-3 sm:grid-cols-2">
+              <GlassSelect
+                label="Modifier key"
+                value={settings.selectionModifierKey ?? 'Alt'}
+                options={MODIFIER_OPTIONS}
+                onchange={(event) =>
+                  saveSettings(
+                    {
+                      selectionModifierKey: (event.currentTarget as HTMLSelectElement)
+                        .value as SelectionModifierKey,
+                    },
+                    'selection',
+                  )}
+              />
+              <p class="text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
+                Hold this key while selecting text to keep the whole phrase as one token,
+                saved with part of speech <span class="mono">phrase</span>. Without the
+                key, selecting a single word still snaps to the longest saved phrase around
+                it, and a plain click looks the word up in place.
+              </p>
+            </div>
+          </div>
 
           <div class="card pad mt-4">
             <div class="section-head">

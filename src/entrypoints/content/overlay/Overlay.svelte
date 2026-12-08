@@ -24,7 +24,7 @@
       translationKey = nextKey;
       const firstSense = incomingTranslation.senses[0];
       selectedGlosses = firstSense ? [firstSense.glosses[0] ?? ''].filter(Boolean) : [];
-      chosenPos = firstSense?.pos ?? 'other';
+      chosenPos = next.defaultPos ?? firstSense?.pos ?? 'other';
     }
     if (next.mode !== 'card') {
       confirmDelete = false;

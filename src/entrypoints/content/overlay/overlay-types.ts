@@ -14,6 +14,8 @@ export interface OverlayModel {
   sentence: string;
   card: CardView | null;
   translation: TranslateSelectionResponse | null;
+  /** Pre-selected part of speech, e.g. `phrase` for a modifier selection. */
+  defaultPos: Pos | null;
   busy: boolean;
   error: string | null;
   notice: string | null;
@@ -47,6 +49,7 @@ export function emptyOverlay(): OverlayModel {
     sentence: '',
     card: null,
     translation: null,
+    defaultPos: null,
     busy: false,
     error: null,
     notice: null,

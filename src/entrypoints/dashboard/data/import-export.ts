@@ -170,6 +170,7 @@ function emptySettings(): ExtensionSettings {
     builtinTranslatorEnabled: true,
     builtinTtsEnabled: true,
     ttsVoiceUri: null,
+    selectionModifierKey: 'Alt',
   };
 }
 

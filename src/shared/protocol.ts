@@ -43,6 +43,12 @@ export interface CardView {
   previews: ReviewPreviews | null;
 }
 
+export interface PhraseMatch {
+  cardId: string;
+  /** The saved multi-word surface form, for display in the popover. */
+  lemma: string;
+}
+
 export interface TranslateSelectionResponse {
   senses: Sense[];
   providerName: string;
@@ -136,6 +142,10 @@ export interface PutProfileRequest {
 /** Request/response pairs, keyed by message type. */
 export interface RequestMap {
   ScanText: { request: { text: string; frameUrl: string }; response: ScanTextResponse };
+  MatchPhrases: {
+    request: { candidates: string[] };
+    response: { match: PhraseMatch | null };
+  };
   ResolveHit: { request: { cardId: string }; response: CardView };
   TranslateSelection: {
     request: { text: string; sentence: string; sourceUrl: string; sourceTitle: string };
@@ -209,6 +219,7 @@ export function isMessage(value: unknown): value is Message {
 /** Runtime list used for validation; kept in sync with `RequestMap` by the compiler. */
 const MESSAGE_TYPES: Record<MessageType, true> = {
   ScanText: true,
+  MatchPhrases: true,
   ResolveHit: true,
   TranslateSelection: true,
   SaveCard: true,

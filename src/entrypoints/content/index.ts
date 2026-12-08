@@ -8,7 +8,17 @@ import {
   applyHighlights,
   injectHighlightStyles,
 } from './highlights';
-import { POPOVER_OFFSET_PX, hitTestPoint } from './click';
+import { POPOVER_OFFSET_PX, caretAtPoint, hitTestPoint, isInteractiveNode } from './click';
+import {
+  blockFor,
+  joinedSelectionText,
+  modifierHeld,
+  phraseCandidates,
+  rangeFromOffsets,
+  textOffsetIn,
+  wordAtTextOffset,
+} from './selection';
+import { normalizeTerm } from '../../core/matching/normalize';
 import {
   MAX_SCAN_CHARS,
   collectPageText,
@@ -55,6 +65,8 @@ async function bootstrap(): Promise<void> {
   let repaintTimes: number[] = [];
   let pausedUntil = 0;
   let rescanInFlight = false;
+  let rescanQueued = false;
+  let selectionRequest = 0;
 
   const overlay: ContentOverlay = createOverlay({
     translate: () => void translateSelection(),
@@ -168,7 +180,15 @@ async function bootstrap(): Promise<void> {
   }
 
   async function rescan(force = false): Promise<void> {
-    if (rescanInFlight || Date.now() < pausedUntil) {
+    // The storm pause exists to tame page mutations. A settings-driven pass is rare and
+    // must still apply immediately (for example, disabling the site has to clear paint).
+    if (!force && Date.now() < pausedUntil) {
+      return;
+    }
+    if (rescanInFlight) {
+      // A settings change or page mutation arrived mid-scan; its result would be stale,
+      // so remember that another pass is needed instead of dropping the request.
+      rescanQueued = true;
       return;
     }
     rescanInFlight = true;
@@ -207,7 +227,7 @@ async function bootstrap(): Promise<void> {
         report('disabled', 0);
         return;
       }
-      if (!response.value.profileActive) {
+      if (!siteEnabled() || !response.value.profileActive || !settings.highlight.enabled) {
         registry.clear();
         clearHighlights();
         report('disabled', 0);
@@ -217,10 +237,6 @@ async function bootstrap(): Promise<void> {
         registry.clear();
         clearHighlights();
         report('too-large', 0);
-        return;
-      }
-      if (!settings.highlight.enabled) {
-        report('disabled', 0);
         return;
       }
 
@@ -240,6 +256,10 @@ async function bootstrap(): Promise<void> {
       report(supported ? 'scanned' : 'highlights-unsupported', registry.size);
     } finally {
       rescanInFlight = false;
+      if (rescanQueued) {
+        rescanQueued = false;
+        void rescan(true);
+      }
     }
   }
 
@@ -359,30 +379,133 @@ async function bootstrap(): Promise<void> {
 
     if (model.mode === 'card' || model.mode === 'translate') {
       closeOverlay();
+      return;
+    }
+
+    // Click-to-look-up: a plain click on an unhighlighted word looks for a saved phrase
+    // around it, then falls back to the word itself. The mouseup selection path owns
+    // drag selections, so this only runs when nothing is selected.
+    if (
+      model.mode === 'hidden' &&
+      event.button === 0 &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey
+    ) {
+      const selection = document.getSelection();
+      if (!selection || selection.isCollapsed) {
+        void openWordAt(event.clientX, event.clientY);
+      }
     }
   }
 
-  function handleSelection(): void {
-    const selection = document.getSelection();
-    if (!selection || selection.rangeCount === 0) {
-      if (model.mode === 'pill') {
-        closeOverlay();
-      }
+  function spanOfRange(
+    range: Range,
+  ): { block: HTMLElement; start: number; end: number } | null {
+    const block = blockFor(range.startContainer);
+    if (!block) {
+      return null;
+    }
+    const start = textOffsetIn(block, range.startContainer, range.startOffset);
+    const end = textOffsetIn(block, range.endContainer, range.endOffset);
+    if (start === null || end === null || end <= start) {
+      return null;
+    }
+    return { block, start, end };
+  }
+
+  /** Longest saved 2–4 word phrase around a span, if the profile has one. */
+  async function findSavedPhrase(
+    start: number,
+    end: number,
+    block: HTMLElement,
+  ): Promise<{ cardId: string; range: Range } | null> {
+    const context = phraseCandidates(block.textContent ?? '', start, end);
+    if (context.candidates.length === 0) {
+      return null;
+    }
+    const response = await send('MatchPhrases', {
+      candidates: context.candidates.map((candidate) => candidate.text),
+    });
+    if (!response.ok || !response.value.match) {
+      return null;
+    }
+    const wanted = normalizeTerm(response.value.match.lemma);
+    const candidate = context.candidates.find((entry) => normalizeTerm(entry.text) === wanted);
+    if (!candidate) {
+      return null;
+    }
+    const phraseRange = rangeFromOffsets(block, candidate.start, candidate.end);
+    return phraseRange ? { cardId: response.value.match.cardId, range: phraseRange } : null;
+  }
+
+  /** A plain click on an unhighlighted word: longest saved phrase, else that word. */
+  async function openWordAt(x: number, y: number): Promise<void> {
+    const caret = caretAtPoint(x, y);
+    if (!caret || caret.node.nodeType !== Node.TEXT_NODE || isInteractiveNode(caret.node)) {
       return;
     }
-    if (selection.isCollapsed) {
+    const textNode = caret.node as Text;
+    const local = wordAtTextOffset(textNode.data, caret.offset);
+    if (!local) {
+      return;
+    }
+    const block = blockFor(textNode);
+    if (!block) {
+      return;
+    }
+    const start = textOffsetIn(block, textNode, local.start);
+    const end = textOffsetIn(block, textNode, local.end);
+    if (start === null || end === null) {
+      return;
+    }
+
+    const saved = await findSavedPhrase(start, end, block);
+    if (saved) {
+      await openCardAt(saved.cardId, saved.range);
+      return;
+    }
+
+    const wordRange = rangeFromOffsets(block, start, end);
+    const rect = wordRange?.getBoundingClientRect();
+    if (!wordRange || !rect || (rect.width === 0 && rect.height === 0)) {
+      return;
+    }
+    anchorRange = wordRange;
+    previousFocus = document.activeElement;
+    openAt('pill', rect, {
+      selectionText: local.text,
+      sentence: sentenceAround(block.textContent ?? '', start, end),
+    });
+  }
+
+  async function handleSelection(event?: MouseEvent | KeyboardEvent): Promise<void> {
+    const selection = document.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
       if (model.mode === 'pill') {
         closeOverlay();
       }
       return;
     }
 
-    const text = selection.toString().trim();
+    // Invalidate any phrase lookup from an earlier gesture before this one opens anything.
+    const requestId = ++selectionRequest;
+    const useModifier = event
+      ? modifierHeld(event, settings.selectionModifierKey ?? 'Alt')
+      : false;
+    const text = useModifier ? joinedSelectionText(selection) : selection.toString().trim();
     if (text.length === 0 || text.length > MAX_SELECTION_CHARS) {
       return;
     }
 
     const range = selection.getRangeAt(0).cloneRange();
+    if (
+      useModifier &&
+      (isInteractiveNode(range.startContainer) || isInteractiveNode(range.endContainer))
+    ) {
+      return;
+    }
     const rect = range.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) {
       return;
@@ -390,6 +513,37 @@ async function bootstrap(): Promise<void> {
 
     anchorRange = range;
     previousFocus = document.activeElement;
+
+    if (useModifier) {
+      // One token, exact text, no single-word snapping: translate it straight away.
+      openAt('translate', rect, {
+        selectionText: text,
+        sentence: sentenceFor(range, text),
+        defaultPos: 'phrase',
+      });
+      void translateSelection();
+      return;
+    }
+
+    // A single selected word may upgrade to a longer saved phrase around it.
+    const single = !/\s/.test(text);
+    if (single) {
+      const span = spanOfRange(range);
+      if (span) {
+        const saved = await findSavedPhrase(span.start, span.end, span.block);
+        if (requestId !== selectionRequest) {
+          return;
+        }
+        if (saved) {
+          await openCardAt(saved.cardId, saved.range);
+          return;
+        }
+      }
+    }
+    if (requestId !== selectionRequest) {
+      return;
+    }
+
     openAt('pill', rect, { selectionText: text, sentence: sentenceFor(range, text) });
   }
 
@@ -467,10 +621,10 @@ async function bootstrap(): Promise<void> {
   });
 
   document.addEventListener('click', handleClick, true);
-  document.addEventListener('mouseup', handleSelection, true);
+  document.addEventListener('mouseup', (event) => void handleSelection(event), true);
   document.addEventListener('keyup', (event) => {
     if (event.key === 'Shift' || event.key.startsWith('Arrow')) {
-      handleSelection();
+      void handleSelection(event);
     }
   }, true);
   window.addEventListener('scroll', scheduleReposition, { capture: true, passive: true });
