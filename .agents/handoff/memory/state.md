@@ -60,12 +60,15 @@ package and speech with installed voices remain unverified.
   Anki status response). Presets carry no model ids at all: the model field offers only the
   provider's own `GET {baseUrl}/models` answer, fetched in the background
   (`ListProviderModels`, `adapters/translation/provider-models.ts`) with the user's key,
-  filtered to chat models. The answer fills a **model `<select>`** (no typed ids; the saved
-  value stays visible until the list is refreshed). The list is refreshed without prompting
-  on page load and after a save when the origin permission already exists, and through the
-  Load/Refresh models button otherwise; the first listed model is selected when the current
-  one is not in the list. Speech uses the same pattern for preset providers and a typed id
-  only for custom TTS endpoints, which publish no catalogue. The Groq catalogue was verified against the user's real key: `allam-2-7b`,
+  filtered to chat models. The answer fills the shared `ModelPicker` component (no typed
+  ids). It fetches the list first and only then renders a select; before that it shows a
+  loading strip, or an inline error/“Fetch models” action, so an empty select is never
+  shown. It refreshes quietly on page load and after a save when the origin permission
+  already exists, and through the Fetch button otherwise; a saved id is kept in the list
+  after a refresh if the provider stopped returning it, and the first listed model is
+  selected when the current one is absent. Speech uses the same picker for preset providers
+  (static audio-model list) and a typed id only for custom TTS endpoints, which publish no
+  catalogue. The Groq catalogue was verified against the user's real key: `allam-2-7b`,
   `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` are the chat models, and a
   real translation through `allam-2-7b` returned parsed senses. Presets hide the base URL
   behind a read-only endpoint row; only Custom exposes name

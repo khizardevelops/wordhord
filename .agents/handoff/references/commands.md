@@ -51,7 +51,7 @@ Acceptance scripts (headless Chrome for Testing via CDP; start them after `bun r
 
 ```bash
 node .cache/e2e.mjs            # Phase 1 flow + phrase selection, 41 checks (fakes AnkiConnect on 127.0.0.1:8765)
-node .cache/e2e-dashboard.mjs  # dashboard/settings UI, 32 checks incl. the .apkg round trip
+node .cache/e2e-dashboard.mjs  # dashboard/settings UI, 35 checks incl. the .apkg round trip
 node .cache/e2e-sync.mjs       # two-way Anki sync, 13 checks (stateful AnkiConnect fake)
 node .cache/screens.mjs        # dashboard + settings screenshots in both themes -> .cache/shots
 node .cache/apkg-inspect.mjs .cache/dash-profile  # read a package back with SQLite

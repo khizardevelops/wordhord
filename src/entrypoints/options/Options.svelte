@@ -42,6 +42,7 @@
   import HairlineButton from '../../ui/components/HairlineButton.svelte';
   import GlassInput from '../../ui/components/GlassInput.svelte';
   import GlassSelect from '../../ui/components/GlassSelect.svelte';
+  import ModelPicker from '../../ui/components/ModelPicker.svelte';
   import PickCard from '../../ui/components/PickCard.svelte';
   import SettingRow from '../../ui/components/SettingRow.svelte';
   import ToggleSwitch from '../../ui/components/ToggleSwitch.svelte';
@@ -121,6 +122,8 @@
   let byokRevealed = $state(false);
   let revealKey = $state(false);
   let fetchedModels = $state<string[]>([]);
+  let modelsLoading = $state(false);
+  let modelsError = $state<string | null>(null);
   let testPill = $state<{ tone: 'ok' | 'warn' | 'err'; label: string } | null>(null);
 
   const MODIFIER_LABELS: Record<SelectionModifierKey, string> = {
@@ -144,12 +147,11 @@
     savedByok ? `${savedByok.label} · ${savedByok.model}` : 'Browser translator only',
   );
   // Only the provider's own `/models` answer is offered: preset ids go stale per account.
-  const byokModelSuggestions = $derived(fetchedModels);
-  // The saved model stays selectable even before the list is refreshed for this page load.
+  // The saved model is kept selectable after a refresh if the provider stopped listing it.
   const byokModelOptions = $derived.by(() => {
     const values = [...fetchedModels];
     const current = byokModel.trim();
-    if (current.length > 0 && !values.includes(current)) {
+    if (values.length > 0 && current.length > 0 && !values.includes(current)) {
       values.unshift(current);
     }
     return values.map((value) => ({ value, label: value }));
@@ -429,7 +431,10 @@
     if (!saved || saved.apiKey.trim().length === 0 || saved.baseUrl !== byokBaseUrl) {
       return;
     }
+    // Show the fetching state immediately instead of flashing the empty prompt.
+    modelsLoading = true;
     if (!(await hasOriginPermission(saved.baseUrl))) {
+      modelsLoading = false;
       return;
     }
     await loadModels({ quiet: true });
@@ -449,14 +454,16 @@
       apiKey,
     });
     if (!isValidProviderBaseUrl(config.baseUrl)) {
+      modelsError = 'Enter a valid https base URL first';
       if (!quiet) {
-        byokErrors = { baseUrl: 'Enter a valid https base URL first' };
+        byokErrors = { baseUrl: modelsError };
       }
       return;
     }
     if (apiKey.trim().length === 0) {
+      modelsError = 'Add an API key, then fetch the models it can reach';
       if (!quiet) {
-        byokErrors = { apiKey: 'Add an API key, then load the models it can reach' };
+        byokErrors = { apiKey: modelsError };
       }
       return;
     }
@@ -468,15 +475,20 @@
     } else {
       const permissionError = await ensurePermission(config.baseUrl);
       if (permissionError) {
+        modelsError = permissionError;
         byokErrors = { baseUrl: permissionError };
         return;
       }
     }
 
+    modelsLoading = true;
+    modelsError = null;
     setBusy('models', true);
     const response = await send('ListProviderModels', { config });
     setBusy('models', false);
+    modelsLoading = false;
     if (!response.ok) {
+      modelsError = response.error.message;
       if (!quiet) {
         setStatus('byok', response.error.message);
       }
@@ -484,7 +496,8 @@
     }
     fetchedModels = response.value.models;
     if (fetchedModels.length === 0) {
-      setStatus('byok', `${config.label} returned no chat models`);
+      modelsError = `${config.label} returned no chat models`;
+      setStatus('byok', modelsError);
       return;
     }
     if (!fetchedModels.includes(byokModel.trim())) {
@@ -524,6 +537,8 @@
     byokPreset = id;
     const applied = applyPreset(id, { apiKey: providerKey(), label: byokLabel });
     fetchedModels = [];
+    modelsError = null;
+    modelsLoading = false;
     byokErrors = {};
     testPill = null;
     if (applied) {
@@ -881,38 +896,19 @@
                 {/if}
 
                 <div class="sm:col-span-2">
-                  <div class="flex items-end gap-2">
-                    <div class="grow">
-                      <GlassSelect
-                        label="Model"
-                        value={byokModel}
-                        disabled={busy.models === true || byokModelOptions.length === 0}
-                        options={byokModelOptions.length > 0
-                          ? byokModelOptions
-                          : [{ value: '', label: 'Load the provider\u2019s models first' }]}
-                        onchange={(event) =>
-                          (byokModel = (event.currentTarget as HTMLSelectElement).value)}
-                      />
-                    </div>
-                    <HairlineButton
-                      size="sm"
-                      class="mb-[1px] shrink-0"
-                      disabled={busy.models === true}
-                      onclick={() => void loadModels()}
-                    >
-                      {busy.models
-                        ? 'Loading…'
-                        : byokModelSuggestions.length > 0
-                          ? 'Refresh models'
-                          : 'Load models'}
-                    </HairlineButton>
-                  </div>
-                  <span class="mt-1 block text-[10.5px] text-[var(--fg-faint)]">
-                    The picker is filled from the provider's <span class="mono">/models</span>
-                    answer for your key — nothing is hardcoded, and you never type an id.
-                  </span>
+                  <ModelPicker
+                    label="Model"
+                    bind:value={byokModel}
+                    options={byokModelOptions}
+                    loading={modelsLoading || busy.models === true}
+                    error={modelsError}
+                    emptyLabel={`Fetch ${byokLabel}'s model list to choose a model.`}
+                    fetchLabel="Fetch models"
+                    onfetch={() => void loadModels()}
+                    hint={`Read live from ${byokLabel}'s /models answer for your key — nothing is hardcoded and no id is typed.`}
+                  />
                   {#if byokErrors.model}
-                    <span class="block text-[11.5px] text-[var(--danger)]">
+                    <span class="mt-1 block text-[11.5px] text-[var(--danger)]">
                       {byokErrors.model}
                     </span>
                   {/if}

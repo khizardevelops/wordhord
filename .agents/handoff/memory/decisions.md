@@ -104,10 +104,12 @@ Record settled decisions and the reasoning behind them.
   confirmation instead of a blocking `window.confirm`.
 - **Settings are dropdown-first**: languages come from `options/language-options.ts`, decks
   from the Anki status response, providers from the preset list, and **models are a real
-  `<select>`** holding only what the provider's `/models` returned (plus the saved value so
-  it displays before a refresh). A user never types a translation model id; the Load/Refresh
-  button is the only way the list changes. The one exception is a custom speech endpoint,
-  which exposes no model catalogue, so its model id stays an input.
+  `select`** inside a shared `ModelPicker` holding only what the provider's `/models`
+  returned. The picker fetches before it renders a select and shows loading/error/retry states
+  otherwise; a saved id is kept after a refresh if the provider stopped listing it. A user
+  never types a translation model id, and the refresh action is the only way the list
+  changes. The one exception is a custom speech endpoint, which exposes no model catalogue,
+  so its model id stays an input.
 - **Provider model lists are fetched in the background** (`ListProviderModels` →
   `adapters/translation/provider-models.ts` → `GET {baseUrl}/models`). Only the background
   performs network I/O; the options page requests the origin permission first and shows a

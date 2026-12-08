@@ -12,6 +12,7 @@
   import { toast } from '../../ui/toast.svelte';
   import GlassInput from '../../ui/components/GlassInput.svelte';
   import GlassSelect from '../../ui/components/GlassSelect.svelte';
+  import ModelPicker from '../../ui/components/ModelPicker.svelte';
   import HairlineButton from '../../ui/components/HairlineButton.svelte';
   import PickCard from '../../ui/components/PickCard.svelte';
   import SettingRow from '../../ui/components/SettingRow.svelte';
@@ -303,15 +304,12 @@
               {/if}
             </label>
           {:else}
-            <GlassSelect
+            <ModelPicker
               label="Model"
-              value={model}
+              bind:value={model}
               options={modelSuggestions.map((modelId) => ({ value: modelId, label: modelId }))}
-              onchange={(event) => (model = (event.currentTarget as HTMLSelectElement).value)}
+              hint="An audio model, not a chat model — pick one your endpoint serves."
             />
-            <span class="mt-1 block text-[10.5px] text-[var(--fg-faint)]">
-              An audio model, not a chat model — pick one your endpoint serves.
-            </span>
             {#if errors.model}
               <span class="block text-[11.5px] text-[var(--danger)]">{errors.model}</span>
             {/if}

@@ -27,6 +27,11 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Done
 
+- Model picking is fetch-first and visually its own field: shared `ModelPicker` (loading,
+  error, retry, count badge, refresh icon, full-width mono select) used by Translation and
+  preset Speech providers. Translation no longer renders a select until the provider list
+  arrives; empty/error states explain why and offer one click to fetch. Dashboard harness
+  now 35 checks (speech options, translation waits, API-key error).
 - Multi-word selection: `selectionModifierKey` setting + options card; modifier selection
   translates one phrase token with `pos: phrase`; single-word selections and plain clicks
   upgrade to the longest saved 2–4 word phrase; `MatchPhrases` background route; 13 helper

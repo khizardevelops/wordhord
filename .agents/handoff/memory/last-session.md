@@ -30,6 +30,16 @@ This session then implemented the multi-word selection spec on `feat/multiword-s
   disabling a site could leave highlights painted. Rescans now queue, recheck site/profile/
   highlight settings after the async scan, and forced settings passes bypass the pause.
 
+## Also this session: model picker UI
+
+The Settings model fields now use a shared `ModelPicker` component instead of a native
+select squeezed next to a button. It fetches first and only renders a selector once entries
+exist: loading strip, count badge, full-width mono select with a custom chevron and a refresh
+icon button, and an inline error/empty state with a "Fetch models" action. Translation and
+preset Speech providers both use it; custom TTS still types its id. Translation no longer
+shows an empty disabled select, and quiet hydration failures now surface inline instead of
+being swallowed. Checked with the Translation and Speech screenshots in `.cache/shots/`.
+
 ## Verified
 
 - `bun run typecheck`, `bun run lint`, `bun run test` (30 files / 269 specs).
@@ -37,9 +47,10 @@ This session then implemented the multi-word selection spec on `feat/multiword-s
 - `.cache/e2e.mjs` 41/41: adds the options modifier card, an Alt-selection phrase token,
   click-to-look-up, a saved phrase expanding from one selected word, plus the original 36
   checks (rechecked after the rescan fix).
-- `.cache/e2e-dashboard.mjs` 32/32 and `.cache/e2e-sync.mjs` 13/13.
-- No visual judgement of the new options card or the click hover state; only DOM behaviour
-  and screenshots from earlier UI work.
+- `.cache/e2e-dashboard.mjs` 35/35 (adds the Speech model list and the translation
+  fetch-first/empty-state checks); `.cache/e2e-sync.mjs` was not rerun this stage.
+- Screenshots reviewed for the Translation empty state and the Speech model picker; the
+  live provider fetch itself still relies on the unit-tested `/models` adapter.
 
 ## Tried But Did Not Finish
 
