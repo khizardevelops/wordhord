@@ -16,6 +16,7 @@
     emptyLabel = 'No model list yet',
     fetchLabel = 'Fetch models',
     onfetch,
+    onchange,
     disabled = false,
   }: {
     value?: string;
@@ -27,6 +28,7 @@
     emptyLabel?: string;
     fetchLabel?: string;
     onfetch?: () => void;
+    onchange?: (value: string) => void;
     disabled?: boolean;
   } = $props();
 </script>
@@ -47,7 +49,14 @@
   {:else if options.length > 0}
     <div class="mp-row">
       <div class="mp-select-wrap">
-        <SelectMenu bind:value {options} ariaLabel={label} {disabled} class="mp-trigger" />
+        <SelectMenu
+          bind:value
+          {options}
+          ariaLabel={label}
+          {disabled}
+          class="mp-trigger"
+          onchange={(next) => onchange?.(next)}
+        />
       </div>
       {#if onfetch}
         <button

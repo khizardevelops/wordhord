@@ -362,6 +362,14 @@
     if (!pattern) {
       return null;
     }
+    // Do not re-prompt (or risk a refusal) for an origin the extension already holds.
+    try {
+      if (await extensionApi().permissions.contains({ origins: [pattern] })) {
+        return null;
+      }
+    } catch {
+      /* fall through to the request */
+    }
     try {
       const granted = await extensionApi().permissions.request({ origins: [pattern] });
       return granted ? null : `Wordhord needs permission for ${pattern} to reach this provider`;
@@ -906,6 +914,7 @@
                   <ModelPicker
                     label="Model"
                     bind:value={byokModel}
+                    onchange={(value) => (byokModel = value)}
                     options={byokModelOptions}
                     loading={modelsLoading || busy.models === true}
                     error={modelsError}

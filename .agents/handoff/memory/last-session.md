@@ -54,6 +54,12 @@ listener treated the pill click as a new selection and closed it after the brows
 the page selection. `handleSelection` now ignores overlay-originated events, and the E2E
 harness dispatches the real mouse sequence before checking the pill stays open.
 
+A user report showed translations still using `llama-3.3-70b-versatile` after choosing another
+model. The form state held the new id, but `ensurePermission` re-requested an already-granted
+origin and could abort the save before `SetSettings`, leaving the old model stored. It now
+checks `permissions.contains` first, and ModelPicker emits an explicit change value; the live
+harness saves `openai/gpt-oss-120b` through the UI and translates with it.
+
 All native `<select>` elements were then replaced by a custom `SelectMenu` listbox: themed
 opaque popover, selected check, press/arrow/Home/End/Escape keys, click-outside, and a
 `menuUp` mode for the in-page part-of-speech picker. It is used by GlassSelect, ModelPicker,
@@ -70,8 +76,9 @@ first pass showed dashboard text bleeding through.
   restores Alt, plus the phrase-selection and original checks.
 - `.cache/e2e-dashboard.mjs` 35/35: Speech opens the themed audio-model list; translation
   still waits for a fetched list.
-- `.cache/e2e-groq.mjs` 6/6 against the live key: model list/filter, saved config, real
-  translation senses, auto-hydrated picker, five options in the themed menu, Test
+- `.cache/e2e-groq.mjs` 10/10 against the live key: model list/filter, saved config, real
+  translation senses, auto-hydrated picker, five options in the themed menu, picking
+  `openai/gpt-oss-120b`, saving it through the real UI, re-translating with it and Test
   connection. The harness patches only the build output and removes its profile.
 - Screenshots reviewed for the open provider menu (light/dark) and collection sort menu in
   `.cache/shots/`.

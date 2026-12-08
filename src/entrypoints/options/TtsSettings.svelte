@@ -307,6 +307,7 @@
             <ModelPicker
               label="Model"
               bind:value={model}
+              onchange={(value) => (model = value)}
               options={modelSuggestions.map((modelId) => ({ value: modelId, label: modelId }))}
               hint="An audio model, not a chat model — pick one your endpoint serves."
             />

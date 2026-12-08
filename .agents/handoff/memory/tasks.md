@@ -27,6 +27,9 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Done
 
+- Fixed model selection not persisting: permission checks no longer re-prompt for an
+  already-granted origin, and the picker emits an explicit change value. Live Groq test
+  selects `openai/gpt-oss-120b`, saves it, and translates with it (10/10 checks).
 - Fixed the translate pill closing before its click handler ran: document `mouseup` now
   ignores events inside the popover, so clicking the pill opens translation/info reliably.
 - All dropdowns are a custom `SelectMenu` listbox with themed opaque menus, keyboard

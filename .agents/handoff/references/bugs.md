@@ -56,6 +56,21 @@ Current bug entry:
 
 Keep a concise, verifiable history here. Add newly fixed bugs first.
 
+### BUG-009 — Selected model never reached the saved provider config
+- Fixed: 2026-12-08
+- Cause: `ensurePermission` always called `permissions.request` even when the origin was
+  already granted. In the headless/real flow that request could be refused or left the async
+  save before `SetSettings`, so the old model (`llama-3.3-70b-versatile`) stayed saved and
+  every translation failed with `model_not_found`. The ModelPicker also only relied on a
+  two-hop `bind:` chain, with no explicit change callback.
+- Resolution: `ensurePermission` checks `permissions.contains` first and only prompts when
+  the origin is missing; ModelPicker now emits an explicit `onchange` that Options and
+  Speech assign to their state before saving.
+- Verification: live Groq harness picks `openai/gpt-oss-120b`, saves through the real UI,
+  asserts `GetSettings` stores it, and re-translates successfully with that model.
+- Reference: `src/entrypoints/options/Options.svelte`, `src/ui/components/ModelPicker.svelte`
+
+
 ### BUG-008 — Clicking the translate pill dismissed it before translating
 - Fixed: 2026-12-08
 - Cause: the document `mouseup` listener treated any mouse release as a new selection. A
