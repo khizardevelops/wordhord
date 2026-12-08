@@ -1,0 +1,26 @@
+Wordhord offline dictionary pack: es-en
+
+File: es-en.json.gz
+Version: 2026-12-08
+Schema: 1
+License: CC BY-SA 4.0
+
+Source: Kaikki Spanish extract (Wiktionary, Wiktextract)
+URL: https://kaikki.org/dictionary/downloads/es/es-extract.jsonl.gz
+Retrieved: 2026-12-07
+Source bytes: 103226090
+Source SHA-256: 0a7a02456ecf34dd3419e0d5adf4f18da5531487dde31829d126afe86eade861
+
+Pack contents: 22813 headwords, 22692 lemmas,
+27651 senses, 33825 glosses
+Pack bytes: 647090 (gzip), 4251477 (JSON)
+Pack SHA-256: f2e2d950e19c65e8d0c5b1ece1af10139de0f1b29e441e6580475cb2bde70e8b
+
+Dictionary data derived from Wiktionary, CC BY-SA 4.0. Modified: reduced to lemma→gloss, re-encoded as gzip JSON.
+
+Wiktionary text is also available under the GFDL; see
+https://dumps.wikimedia.org/legal.html and
+https://creativecommons.org/licenses/by-sa/4.0/.
+
+This pack is a data file distributed under CC BY-SA 4.0, independent of
+Wordhord's source code, which is licensed AGPL-3.0-only.

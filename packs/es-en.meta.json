@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "pair": "es-en",
+  "built": "2026-12-08",
+  "source": "Kaikki Spanish extract (Wiktionary, Wiktextract)",
+  "license": "CC BY-SA 4.0",
+  "attribution": "Dictionary data derived from Wiktionary, CC BY-SA 4.0. Modified: reduced to lemma→gloss, re-encoded as gzip JSON.",
+  "sources": [
+    {
+      "name": "Kaikki Spanish extract (Wiktionary, Wiktextract)",
+      "url": "https://kaikki.org/dictionary/downloads/es/es-extract.jsonl.gz",
+      "bytes": 103226090,
+      "sha256": "0a7a02456ecf34dd3419e0d5adf4f18da5531487dde31829d126afe86eade861",
+      "retrieved": "2026-12-07"
+    }
+  ],
+  "counts": {
+    "headwords": 22813,
+    "lemmas": 22692,
+    "senses": 27651,
+    "glosses": 33825
+  },
+  "pack": {
+    "file": "es-en.json.gz",
+    "schema": 1,
+    "version": "2026-12-08",
+    "bytes": 647090,
+    "rawBytes": 4251477,
+    "sha256": "f2e2d950e19c65e8d0c5b1ece1af10139de0f1b29e441e6580475cb2bde70e8b"
+  }
+}

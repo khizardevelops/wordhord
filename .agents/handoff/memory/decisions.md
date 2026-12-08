@@ -22,6 +22,18 @@ Record settled decisions and the reasoning behind them.
   are typed errors that point at Settings). See `docs/OFFLINE_TRANSLATION_DECISION.md`.
 - **Branches follow the phase pack**: `main` holds the prompt pack baseline; each phase
   gets its own branch (`phase-1-mvp`), with one commit per milestone for bisecting.
+- **Offline pack format v1 (Stage 2).** `packs/<pair>.json.gz`, schema 1: a header
+  (`schema, pair, built, source, license, attribution, sources[], counts`) plus
+  `lemmas: { <NFC-lowercased lemma>: [ { pos, glosses[], examples? } ] }`. Entries are
+  grouped by part of speech and sense; English glosses keep source order and are
+  deduplicated; Spanish examples are kept only where the source attaches them to that
+  translated sense, with English text only when the source has it. The build is
+  `scripts/build-lexicon.ts` (the prompt said `tools/`; the memo and roadmap say
+  `scripts/`): stream the Kaikki JSONL, filter `lang_code === 'es'`, emit gzip -9 plus
+  sha256, `.meta.json` and `NOTICE`. The research sample's 22,818 count included five
+  non-Spanish entries (`gl`, `arn`, `mul`) and one mojibake key; the shipped pack is
+  22,813 Spanish headwords / 22,692 lowercased lemmas. Packs are data under CC BY-SA 4.0,
+  hosted on GitHub Releases, never bundled in the extension zip.
 - **bun is the only package manager**; `bun.lock` is the only lockfile.
 - **TypeScript pinned to 6.0.3**, not 7.x: typescript-eslint 8.74 refuses to load TS 7,
   which would disable linting entirely. Revisit when typescript-eslint supports TS 7.

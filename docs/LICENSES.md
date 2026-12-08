@@ -68,6 +68,26 @@ appear in the About/Settings surface and in the pack `NOTICE`.
 - **Scope:** the ShareAlike obligation applies to the data files, not to the extension's
   source code.
 
+#### Shipped packs
+
+| Pack | Source | License | Contents | Artifact |
+|---|---|---|---|---|
+| `es-en` | Kaikki Spanish extract (`es-extract.jsonl.gz`, retrieved 2026-12-07) | CC BY-SA 4.0 | 22,813 headwords / 22,692 normalized lemmas, 27,651 senses, 33,825 glosses, 4,667 examples | `packs/es-en.json.gz` — 647,090 B, sha256 `f2e2d950e19c65e8d0c5b1ece1af10139de0f1b29e441e6580475cb2bde70e8b` |
+
+- Build: `bun run build:lexicon --input .cache/lexicon/es-extract.jsonl.gz --built 2026-12-08 --retrieved 2026-12-07`.
+  The source dump is <https://kaikki.org/dictionary/downloads/es/es-extract.jsonl.gz>, 103,226,090 B,
+  sha256 `0a7a02456ecf34dd3419e0d5adf4f18da5531487dde31829d126afe86eade861`.
+- The pack header records the source URL, retrieval date, source hash, counts and license;
+  `packs/es-en.meta.json` is the release manifest and `packs/NOTICE` travels with the download.
+- Changes: keys are NFC-lowercased; entries are grouped by part of speech and sense; English
+  glosses are deduplicated in source order; Spanish example sentences are kept where the source
+  attaches them to a translated sense. No English translation text was added or edited.
+- The memo's 22,818 count included five headwords taken from non-Spanish entries (`gl`, `arn`,
+  `mul`) in the extract; the build filters `lang_code === 'es'`, so the shipped pack has 22,813
+  Spanish headwords (22,692 after NFC-lowercasing folds 121 case variants).
+- The pack is data, not source code; it is distributed under CC BY-SA 4.0 while Wordhord's code
+  remains AGPL-3.0-only. Packs are hosted on GitHub Releases, not embedded in the extension zip.
+
 ### Tatoeba example sentences
 
 - **Source:** [Tatoeba](https://tatoeba.org/en/downloads) (`spa` sentences and `spa-eng`

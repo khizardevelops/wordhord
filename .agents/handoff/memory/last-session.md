@@ -6,78 +6,67 @@ Write a clear handoff for the next agent.
 
 ## Summary
 
-The human signed off on `docs/OFFLINE_TRANSLATION_DECISION.md` (Phase 4 Part A) with binding
-changes, and this session started the approved work on a new stacked branch
-`phase-4-builtin-honesty` (based on `fix/model-picker-ui` + the memo).
+Stage 1 was committed as `bf868a7` on `phase-4-builtin-honesty`, then work moved to
+`phase-4-lexicon-pipeline` and Stage 2 shipped the lexicon pack format, build pipeline and
+the full `es→en` pack.
 
-### Licensing (done first, per the sign-off)
+### Stage 1 (committed)
 
-- The project moved from MIT to **AGPL-3.0-only**: added the full `LICENSE`, changed
-  `package.json` `license`, and rewrote the README license section.
-- Added `docs/LICENSES.md`: project license, every runtime/dev dependency license (Dexie
-  Apache-2.0, ts-fsrs MIT, sql.js MIT, JSZip MIT-or-GPL-3.0, etc.), plus the data audit —
-  Yomitan GPL-3.0 deinflection tables (now allowed; GPLv3 §13 / AGPLv3 §13), Wiktionary /
-  Kaikki CC BY-SA 4.0, Tatoeba CC BY 2.0 FR, and deferred Bergamot MPL-2.0.
-- Updated the memo's Status to approved and added a "Human sign-off (2026-12-08)" section
-  that overrides the old inline "must not copy Yomitan / MIT" text. The seven approved
-  direction changes are recorded there.
+- AGPL-3.0-only: `LICENSE`, `package.json`, README and the full audit in `docs/LICENSES.md`.
+- Solution C in Settings: availability states, consent, real download progress/cancel, an
+  offline-dictionary anchor, and a typed refusal so a page lookup never silently downloads.
+- Groq "Could not reach Groq" was a transient drop: the live key then listed five models.
+  `listProviderModels` retries once after 500 ms inside the same 15 s deadline (BUG-010).
+- Verified before committing: 285 specs, both builds, `.cache/e2e.mjs` 44/44.
 
-### Stage 1 — Solution C, built-in translator honesty
+### Stage 2 — pack pipeline (this branch)
 
-- New `src/entrypoints/options/builtin-translator.ts` (+ `builtin-translator.spec.ts`):
-  feature-detects `Translator`; maps `availability()` to `unsupported` / `unavailable` /
-  `downloadable` / `downloading` / `available`; reads availability without side effects;
-  `prepareBuiltinTranslator()` calls `create()` only from the explicit download action,
-  forwards `downloadprogress` as `{loaded,total,fraction}`, and supports cancel.
-- `Options.svelte` → Translation now has a "Browser translator model" card: state pill,
-  consent copy ("Chrome will download the … model from Google…"), "Download model" /
-  "Check again", a real progress bar with MB + percent, Cancel, and inline errors. Browsers
-  without the API get "See offline dictionary options", which scrolls to a new
-  `#offline-dictionary` placeholder card. The "How a word gets translated" row now shows the
-  live built-in state.
-- `ChromeBuiltinTranslator.translate()` now refuses `downloadable` and `downloading` with a
-  typed `translator-unavailable` error pointing at Settings, so a page lookup can never
-  silently start a large model download.
-- No manifest or permission changes: the card is pure UI plus the typed refusal.
-
-### Groq transient failure
-
-- The human hit "Could not reach Groq" in the running dev extension. The saved key and the
-  same endpoint then fetched five models from the live app and from a fresh profile, so the
-  failure was a momentary network drop, not a credential or manifest bug.
-- `/models` had no retry: one rejected `fetch` became a permanent error until the user
-  pressed Fetch models again. `listProviderModels` now retries once after 500 ms inside the
-  same 15 s deadline; a timeout still fails immediately.
-- Verified live with the saved key (5 models) and with unit tests for retry/success,
-  double-failure and no-retry-on-timeout.
+- `src/core/lexicon/pack.ts` (+ `pack.spec.ts`): schema 1, NFC-lowercased keys, POS/sense
+  groups, deduped English glosses in source order, Spanish examples only where the source
+  attaches them to a translated sense, deterministic finalize/serialize.
+- `scripts/build-lexicon.ts` (+ `bun run build:lexicon`): streams Kaikki JSONL (`.gz` or
+  plain), filters `lang_code` equal to the first half of `--pair`, emits gzip -9, a
+  `.meta.json` manifest, `NOTICE`, source/pack SHA-256s and counts. Flags: `--input`,
+  `--pair`, `--out`, `--meta`, `--notice`, `--built`, `--retrieved`, `--source-name`,
+  `--source-url`, `--limit`, `--raw`.
+- `packs/es-en.json.gz`: 647,090 B gzip (4,251,477 B JSON), 22,813 headwords / 22,692
+  lowercased lemmas / 27,651 senses / 33,825 glosses / 4,667 examples; pack sha256
+  `f2e2d950e19c65e8d0c5b1ece1af10139de0f1b29e441e6580475cb2bde70e8b`; source sha256
+  `0a7a02456ecf34dd3419e0d5adf4f18da5531487dde31829d126afe86eade861`.
+- `packs/es-en.meta.json`, `packs/NOTICE`, `packs/README.md`, and a "Shipped packs" section
+  in `docs/LICENSES.md`.
 
 ## Verified
 
 - `bun run typecheck` clean.
 - `bun run lint` clean.
-- `bun run test`: 31 files / **285 specs** (13 for the builtin wrapper and refusal, 3 for the
-  `/models` retry).
+- `bun run test`: 32 files / **292 specs** (7 new for the pack builder).
 - `bun run build:chrome` and `bun run build:firefox`: both green, 1.61 MB total.
-- `.cache/e2e.mjs`: **44/44**, including a new check that the builtin card renders a known
-  state (`unavailable` in Chrome for Testing) and the offline-dictionary anchor exists; the
-  translation fallback now reports "The built-in es → en model is not downloaded…" instead
-  of hanging or downloading.
-- Live Groq: the running dev extension and a fresh profile both list five chat models.
+- Pack round-trip: gzip loads, counts recomputed from `lemmas`, keys sorted and lowercase,
+  `gato`/`banco`/`tener`/multi-word samples inspected, no empty gloss groups.
+- Cross-check against the 2.02 MB research sample: the shipped pack is the stricter Spanish
+  set. The memo's 22,818 included five non-Spanish (`gl`, `arn`, `mul`) headwords and one
+  mojibake key; the pack filters `lang_code === 'es'`.
 
 ## Notes / gotchas
 
-- The options page is where the model is downloaded (`Translator` is a window API). The
-  background creates its own instance for translation once the model is installed; the
-  Settings instance is destroyed after a successful download.
-- `docs/OFFLINE_TRANSLATION_DECISION.md` was staged on the previous branch; it is now part of
-  this branch and its content was updated with the sign-off.
-- `.cache/e2e.mjs` is gitignored by design; the new check lives there locally. If it should
-  be durable, it needs a separate committed home.
+- The build is reproducible for a fixed input and `--built`; rebuilding changes the gzip
+  hash, so update `docs/LICENSES.md` and the release manifest together.
+- `packs/` is committed; the raw 4.25 MB JSON is not (use `--raw` locally). `.cache/lexicon/`
+  holds the 103 MB source extract and is gitignored.
+- Deinflection is the Stage 4 runtime tier, not Stage 2; the Yomitan tables still need
+  adapting then.
+- Chrome 158 disabled the unpacked dev extension when developer mode was off after an HMR
+  rebuild. Re-open `chrome://extensions`, enable Developer mode, and the card re-enables.
+- `.cache/e2e.mjs` is gitignored; it was 44/44 before the Stage 2 script/pack changes, which
+  do not touch the extension runtime.
 
 ## Next Steps
 
-1. Commit this branch, then branch for Stage 2 (`phase-4-lexicon-pipeline`): pipeline, pack
-   format, full 22.8k-lemma `es→en` pack, Yomitan-adapted deinflection tables, NOTICE.
+1. Commit Stage 2, branch `phase-4-offline-packs`, and implement Stage 3: GitHub Releases
+   manifest, IndexedDB blob + pointer, SHA-256 verification, quota/corruption/offline-install
+   handling, and the Settings "Discovery data" card.
 2. Human acceptance items in `tasks.md` (visual Chrome/Firefox, real Anki, live Anki) are
-   still open; live Groq was verified this session.
-3. Do not start Bergamot (Option A) without the §6.4 trigger.
+   still open; live Groq was verified.
+3. Stage 4 adds the offline lookup tier, Yomitan-adapted deinflection and the preference
+   switch. Do not start Bergamot (Option A) without the §6.4 trigger.

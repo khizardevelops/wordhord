@@ -9,12 +9,21 @@ Describe how the project works right now. Keep this present-tense and accurate. 
 Work sits on stacked local branches: `ui-glass-foundation` ("Glass on Solid" redesign,
 committed as `51ddf34`), `phase-3-sync-checks` (docs + stateful sync harness, `9f4d02a`),
 `fix/model-picker` (real model `<select>`s, `a1b0a52`), `feat/multiword-selection`
-(phrase selection + settings modifier), and `phase-4-builtin-honesty` (Phase 4 Stage 1,
-Solution C). Nothing is pushed. The project license is now **AGPL-3.0-only**
+(phrase selection + settings modifier), `phase-4-builtin-honesty` (Phase 4 Stage 1,
+Solution C, committed `bf868a7`) and `phase-4-lexicon-pipeline` (Phase 4 Stage 2, the
+pack pipeline and the first `es→en` pack). Nothing is pushed. The project license is now **AGPL-3.0-only**
 (`LICENSE`, `package.json`, `README.md`, `docs/LICENSES.md`). The content-script popover gets
 its tokens from a `.wh-theme` wrapper inside its Shadow DOM, because `:root`/`html`
-selectors cannot match there. Current verification is 285 Vitest specs, both builds, a
-44-check Phase 1 harness, a 35-check dashboard harness and a 13-check sync harness.
+selectors cannot match there. Current verification is 292 Vitest specs (32 files), both
+builds, a 44-check Phase 1 harness, a 35-check dashboard harness and a 13-check sync
+harness.
+
+Stage 2 ships `packs/es-en.json.gz` (schema 1, 647,090 B gzip): 22,813 Spanish
+headwords / 22,692 NFC-lowercased lemmas, 27,651 POS/sense groups, 33,825 English
+glosses and 4,667 Spanish examples. It is built reproducibly by
+`scripts/build-lexicon.ts` from the 103,226,090 B Kaikki Spanish extract, with source and
+pack SHA-256s pinned in `packs/es-en.meta.json` and `packs/NOTICE`. Packs are data under
+CC BY-SA 4.0; the code is AGPL-3.0-only.
 
 Phase 1 (Chrome MV3 MVP) is implemented and verified on `phase-1-mvp`; Phase 2 (dashboard,
 TTS, stats, data tools) on `phase-2-dashboard`; Phase 3 Part A (two-way Anki sync) merged

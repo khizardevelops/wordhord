@@ -6,16 +6,20 @@ Describe the near-future direction without turning this into a backlog dump.
 
 ## Planned
 
-- **Phase 4 — offline translation**: Part A is approved (2026-12-08) and Stage 1 shipped.
-  Next is Stage 2, the per-pair lexicon pipeline: a versioned pack format, the full
-  22.8k-lemma `es→en` pack, Yomitan-adapted deinflection tables, and the CC BY-SA NOTICE.
-  Then Stage 3 wires pack lookup + selection healing into the background. Bergamot (NMT)
+- **Phase 4 — offline translation**: Part A is approved (2026-12-08), Stage 1 shipped and
+  Stage 2 shipped the pack pipeline + `es→en` pack. Next is **Stage 3 —
+  `phase-4-offline-packs`**: the manifest/download manager, IndexedDB storage and
+  integrity/quota handling, then the Settings "Discovery data" card. Stage 4 adds the
+  lookup tier, Yomitan-adapted deinflection and the preference switch. Bergamot (NMT)
   stays deferred behind the §6.4 trigger.
 - **Human acceptance of Phases 1–3**: real Anki import/sync, live BYOK providers, installed
   voices, Firefox loading, and visual review of the glass UI and phrase selection.
 
 ## Done
 
+- **Phase 4 Stage 2 — lexicon pipeline** (`phase-4-lexicon-pipeline`): versioned gzip pack
+  format, streaming Kaikki build script, full `es→en` pack (22,813 headwords), source/pack
+  hashes, manifest, `NOTICE` and license audit.
 - **Phase 4 Stage 1 — built-in translator honesty**: availability states, explicit download
   consent, progress/cancel, offline-dictionary link, and no silent model downloads.
 - **Phase 1 — Chrome MV3 MVP** (`phase-1-mvp`): scan/highlight, Shadow DOM popover,

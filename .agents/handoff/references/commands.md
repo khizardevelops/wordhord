@@ -26,9 +26,11 @@ bun run build        # chrome-mv3 production build -> .output/chrome-mv3 (alias 
 bun run build:firefox # firefox-mv3 event-page build -> .output/firefox-mv3
 bun run zip:firefox  # AMO archive .output/wordhord-<version>-firefox.zip (+ sources zip)
 bun run typecheck    # tsc --noEmit
-bun run test         # vitest run (285 specs)
+bun run test         # vitest run (292 specs, 32 files)
 bun run lint         # eslint .
 bun run format       # prettier --write .
+bun run build:lexicon --input .cache/lexicon/es-extract.jsonl.gz --built 2026-12-08 --retrieved 2026-12-07
+                     # rebuild packs/es-en.json.gz + .meta.json + NOTICE
 ```
 
 **Why Chrome for Testing:** branded Chrome 137+ ignores `--load-extension`, and WXT refuses

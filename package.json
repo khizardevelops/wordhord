@@ -11,6 +11,7 @@
     "build": "wxt build -b chrome",
     "build:chrome": "wxt build -b chrome",
     "build:firefox": "wxt build -b firefox",
+    "build:lexicon": "bun scripts/build-lexicon.ts",
     "zip": "wxt zip -b chrome",
     "zip:firefox": "wxt zip -b firefox",
     "postinstall": "wxt prepare",

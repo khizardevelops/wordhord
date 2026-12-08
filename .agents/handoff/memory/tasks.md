@@ -6,9 +6,10 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Now
 
-1. Stage 2 — lexicon pipeline on `phase-4-lexicon-pipeline`: `scripts/build-lexicon.ts`,
-   the versioned pack format, the full 22.8k-lemma `es→en` pack, the Yomitan-adapted
-   deinflection tables, and the CC BY-SA `NOTICE`.
+1. Stage 3 — download manager on `phase-4-offline-packs`: pack manifest + GitHub Releases
+   URLs, IndexedDB storage (gzip blob + pointer), SHA-256 verification, quota/corruption
+   handling, the Settings "Discovery data" card (download/progress/cancel/remove/update),
+   and offline install from a file.
 2. Human visual acceptance in real Chrome/Firefox: theme toggle persistence, popup and
    in-page popover in both themes, Settings panels at narrow widths, and the phrase
    selection modifier with a real mouse/trackpad.
@@ -30,6 +31,12 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Done
 
+- Phase 4 Stage 2 on `phase-4-lexicon-pipeline`: `src/core/lexicon/pack.ts` (schema 1,
+  NFC-lowercased keys, POS/sense groups, examples) + specs, `scripts/build-lexicon.ts`
+  (streaming Kaikki JSONL, gzip -9, SHA-256, manifest, NOTICE), and `packs/es-en.json.gz`
+  (647,090 B gzip; 22,813 headwords / 22,692 lemmas / 27,651 senses / 33,825 glosses /
+  4,667 examples) with `packs/es-en.meta.json`, `packs/NOTICE`, `packs/README.md` and
+  `docs/LICENSES.md`. 292 specs. Deinflection stays with the Stage 4 runtime tier.
 - Live Groq `/models` verified with the saved key in the running dev extension after a
   transient "Could not reach Groq"; `listProviderModels` now retries a dropped request once
   (BUG-010, 285 specs).
