@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Local-first language-immersion browser extension: highlight, translate, save and review vocabulary while reading.",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "wxt",
     "dev:browser": "bunx @puppeteer/browsers install chrome@stable --path .cache/browsers",

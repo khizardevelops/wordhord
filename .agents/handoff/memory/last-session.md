@@ -6,91 +6,78 @@ Write a clear handoff for the next agent.
 
 ## Summary
 
-Continued the stacked local branch series. The "Glass on Solid" UI stage was committed on
-`ui-glass-foundation` (`51ddf34`), sync browser coverage on `phase-3-sync-checks` (`9f4d02a`),
-and the real model pickers on `fix/model-picker` (`a1b0a52`). Phase 4 Part A was not
-duplicated: `docs/OFFLINE_TRANSLATION_DECISION.md` already exists on
-`phase-4-offline-translation` and still awaits human sign-off, so Part B remains gated.
+The human signed off on `docs/OFFLINE_TRANSLATION_DECISION.md` (Phase 4 Part A) with binding
+changes, and this session started the approved work on a new stacked branch
+`phase-4-builtin-honesty` (based on `fix/model-picker-ui` + the memo).
 
-This session then implemented the multi-word selection spec on `feat/multiword-selection`:
+### Licensing (done first, per the sign-off)
 
-- New `selectionModifierKey` setting (`Alt` by default) with a "Page selection" card in
-  Settings → Translation, including a short explanation of the gesture.
-- Holding the modifier while selecting keeps the whole selection as one token, joins
-  Firefox multi-range fragments, opens the Translate popover immediately and preselects
-  part of speech `phrase` via `OverlayModel.defaultPos`.
-- Single-word selections (no modifier) and plain clicks look for the longest saved 2–4 word
-  phrase around the target through a new `MatchPhrases` background route. A hit expands the
-  anchor to the phrase range and opens that card; otherwise the normal translate pill
-  appears for the word. Interactive elements, modifiers and existing selections are ignored.
-- Pure helpers live in `content/selection.ts` (modifier mapping, selection joining,
-  sentence-bounded n-grams, DOM offset/range mapping, word under caret) with 13 specs.
-- Fixed a real content-script race found by the harness: `rescan` dropped settings changes
-  while a scan was in flight, and the mutation-storm pause blocked the settings rescan, so
-  disabling a site could leave highlights painted. Rescans now queue, recheck site/profile/
-  highlight settings after the async scan, and forced settings passes bypass the pause.
+- The project moved from MIT to **AGPL-3.0-only**: added the full `LICENSE`, changed
+  `package.json` `license`, and rewrote the README license section.
+- Added `docs/LICENSES.md`: project license, every runtime/dev dependency license (Dexie
+  Apache-2.0, ts-fsrs MIT, sql.js MIT, JSZip MIT-or-GPL-3.0, etc.), plus the data audit —
+  Yomitan GPL-3.0 deinflection tables (now allowed; GPLv3 §13 / AGPLv3 §13), Wiktionary /
+  Kaikki CC BY-SA 4.0, Tatoeba CC BY 2.0 FR, and deferred Bergamot MPL-2.0.
+- Updated the memo's Status to approved and added a "Human sign-off (2026-12-08)" section
+  that overrides the old inline "must not copy Yomitan / MIT" text. The seven approved
+  direction changes are recorded there.
 
-## Also this session: model picker UI
+### Stage 1 — Solution C, built-in translator honesty
 
-The Settings model fields now use a shared `ModelPicker` component instead of a native
-select squeezed next to a button. It fetches first and only renders a selector once entries
-exist: loading strip, count badge, full-width mono select with a custom chevron and a refresh
-icon button, and an inline error/empty state with a "Fetch models" action. Translation and
-preset Speech providers both use it; custom TTS still types its id. Translation no longer
-shows an empty disabled select, and quiet hydration failures now surface inline instead of
-being swallowed. Checked with the Translation and Speech screenshots in `.cache/shots/`.
+- New `src/entrypoints/options/builtin-translator.ts` (+ `builtin-translator.spec.ts`):
+  feature-detects `Translator`; maps `availability()` to `unsupported` / `unavailable` /
+  `downloadable` / `downloading` / `available`; reads availability without side effects;
+  `prepareBuiltinTranslator()` calls `create()` only from the explicit download action,
+  forwards `downloadprogress` as `{loaded,total,fraction}`, and supports cancel.
+- `Options.svelte` → Translation now has a "Browser translator model" card: state pill,
+  consent copy ("Chrome will download the … model from Google…"), "Download model" /
+  "Check again", a real progress bar with MB + percent, Cancel, and inline errors. Browsers
+  without the API get "See offline dictionary options", which scrolls to a new
+  `#offline-dictionary` placeholder card. The "How a word gets translated" row now shows the
+  live built-in state.
+- `ChromeBuiltinTranslator.translate()` now refuses `downloadable` and `downloading` with a
+  typed `translator-unavailable` error pointing at Settings, so a page lookup can never
+  silently start a large model download.
+- No manifest or permission changes: the card is pure UI plus the typed refusal.
 
-## Also this session: live Groq + every dropdown
+### Groq transient failure
 
-A real Groq key was used (environment only, never committed) to exercise the extension
-end to end. Two real bugs surfaced: the UI commit had deleted `setBusy`, so Load models, Test
-connection and Anki sync all threw at runtime (the actual reason the model list stayed
-empty), and the chat-model name filter treated `safeguard` as a `guard` helper. Both are
-fixed. The live run now fetches five Groq chat models, auto-hydrates the saved picker,
-returns real dictionary senses for `banco`, and shows `Connected` after Test connection.
-
-A follow-up bug report showed the translate pill vanishing on click: the document `mouseup`
-listener treated the pill click as a new selection and closed it after the browser collapsed
-the page selection. `handleSelection` now ignores overlay-originated events, and the E2E
-harness dispatches the real mouse sequence before checking the pill stays open.
-
-A user report showed translations still using `llama-3.3-70b-versatile` after choosing another
-model. The form state held the new id, but `ensurePermission` re-requested an already-granted
-origin and could abort the save before `SetSettings`, leaving the old model stored. It now
-checks `permissions.contains` first, and ModelPicker emits an explicit change value; the live
-harness saves `openai/gpt-oss-120b` through the UI and translates with it.
-
-All native `<select>` elements were then replaced by a custom `SelectMenu` listbox: themed
-opaque popover, selected check, press/arrow/Home/End/Escape keys, click-outside, and a
-`menuUp` mode for the in-page part-of-speech picker. It is used by GlassSelect, ModelPicker,
-the dashboard profile/sort/edit-POS pickers and the content overlay. Screenshots of the open
-menus in light and dark were reviewed and the menu background was made opaque after the
-first pass showed dashboard text bleeding through.
+- The human hit "Could not reach Groq" in the running dev extension. The saved key and the
+  same endpoint then fetched five models from the live app and from a fresh profile, so the
+  failure was a momentary network drop, not a credential or manifest bug.
+- `/models` had no retry: one rejected `fetch` became a permanent error until the user
+  pressed Fetch models again. `listProviderModels` now retries once after 500 ms inside the
+  same 15 s deadline; a timeout still fails immediately.
+- Verified live with the saved key (5 models) and with unit tests for retry/success,
+  double-failure and no-retry-on-timeout.
 
 ## Verified
 
-- `bun run typecheck`, `bun run lint`, `bun run test` (30 files / 269 specs).
-- `bun run build:chrome`, `bun run build:firefox`.
-- `.cache/e2e.mjs` 43/43: adds a real mousedown/mouseup check that clicking into the
-  translate pill no longer dismisses it; themed modifier dropdown opens, saves `Control`,
-  restores Alt, plus the phrase-selection and original checks.
-- `.cache/e2e-dashboard.mjs` 35/35: Speech opens the themed audio-model list; translation
-  still waits for a fetched list.
-- `.cache/e2e-groq.mjs` 10/10 against the live key: model list/filter, saved config, real
-  translation senses, auto-hydrated picker, five options in the themed menu, picking
-  `openai/gpt-oss-120b`, saving it through the real UI, re-translating with it and Test
-  connection. The harness patches only the build output and removes its profile.
-- Screenshots reviewed for the open provider menu (light/dark) and collection sort menu in
-  `.cache/shots/`.
+- `bun run typecheck` clean.
+- `bun run lint` clean.
+- `bun run test`: 31 files / **285 specs** (13 for the builtin wrapper and refusal, 3 for the
+  `/models` retry).
+- `bun run build:chrome` and `bun run build:firefox`: both green, 1.61 MB total.
+- `.cache/e2e.mjs`: **44/44**, including a new check that the builtin card renders a known
+  state (`unavailable` in Chrome for Testing) and the offline-dictionary anchor exists; the
+  translation fallback now reports "The built-in es → en model is not downloaded…" instead
+  of hanging or downloading.
+- Live Groq: the running dev extension and a fresh profile both list five chat models.
 
-## Tried But Did Not Finish
+## Notes / gotchas
 
-- Real Firefox multi-range selection and non-Latin phrase boundaries are unexercised.
-- Phase 4 Part B must wait for approval of the offline translation memo.
-- Real-Anki, live BYOK/provider and installed-voice acceptance remain human tasks.
+- The options page is where the model is downloaded (`Translator` is a window API). The
+  background creates its own instance for translation once the model is installed; the
+  Settings instance is destroyed after a successful download.
+- `docs/OFFLINE_TRANSLATION_DECISION.md` was staged on the previous branch; it is now part of
+  this branch and its content was updated with the sign-off.
+- `.cache/e2e.mjs` is gitignored by design; the new check lives there locally. If it should
+  be durable, it needs a separate committed home.
 
 ## Next Steps
 
-1. Commit `feat/multiword-selection`, then branch for the next work item.
-2. Human acceptance: modifier selection with a real mouse, long phrases, and Firefox.
-3. Await sign-off on `docs/OFFLINE_TRANSLATION_DECISION.md` before any Phase 4 Part B code.
+1. Commit this branch, then branch for Stage 2 (`phase-4-lexicon-pipeline`): pipeline, pack
+   format, full 22.8k-lemma `es→en` pack, Yomitan-adapted deinflection tables, NOTICE.
+2. Human acceptance items in `tasks.md` (visual Chrome/Firefox, real Anki, live Anki) are
+   still open; live Groq was verified this session.
+3. Do not start Bergamot (Option A) without the §6.4 trigger.

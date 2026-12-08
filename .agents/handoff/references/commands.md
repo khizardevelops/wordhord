@@ -26,7 +26,7 @@ bun run build        # chrome-mv3 production build -> .output/chrome-mv3 (alias 
 bun run build:firefox # firefox-mv3 event-page build -> .output/firefox-mv3
 bun run zip:firefox  # AMO archive .output/wordhord-<version>-firefox.zip (+ sources zip)
 bun run typecheck    # tsc --noEmit
-bun run test         # vitest run (269 specs)
+bun run test         # vitest run (285 specs)
 bun run lint         # eslint .
 bun run format       # prettier --write .
 ```
@@ -50,7 +50,7 @@ Surfaces (extension id from `chrome://extensions`):
 Acceptance scripts (headless Chrome for Testing via CDP; start them after `bun run build`):
 
 ```bash
-node .cache/e2e.mjs            # Phase 1 flow + phrase selection, 43 checks (fakes AnkiConnect on 127.0.0.1:8765)
+node .cache/e2e.mjs            # Phase 1 flow + phrase selection + builtin honesty, 44 checks (fakes AnkiConnect on 127.0.0.1:8765)
 node .cache/e2e-dashboard.mjs  # dashboard/settings UI, 35 checks incl. the .apkg round trip
 node .cache/e2e-sync.mjs       # two-way Anki sync, 13 checks (stateful AnkiConnect fake)
 node .cache/screens.mjs        # dashboard + settings screenshots in both themes -> .cache/shots

@@ -56,6 +56,18 @@ Current bug entry:
 
 Keep a concise, verifiable history here. Add newly fixed bugs first.
 
+### BUG-010 — Groq `/models` showed "Could not reach Groq" after a momentary drop
+- Fixed: 2026-12-08
+- Cause: `listProviderModels` made exactly one `fetch`. A transient network drop
+  (the live extension failed once, then the same saved key fetched five models seconds
+  later) surfaced as "Could not reach Groq" and left the picker in an error state until the
+  user pressed Fetch models again.
+- Resolution: one retry after 500 ms, bounded by the same 15 s deadline; a timeout still
+  fails immediately without a retry.
+- Verification: live Groq call with the saved key returns five models; specs cover a
+  transient drop then success, two failures, and a timeout that is not retried.
+- Reference: `src/adapters/translation/provider-models.ts`
+
 ### BUG-009 — Selected model never reached the saved provider config
 - Fixed: 2026-12-08
 - Cause: `ensurePermission` always called `permissions.request` even when the origin was

@@ -2,6 +2,9 @@ import { isValidProviderBaseUrl, type ByokProviderConfig } from '../../core/doma
 import { TranslatorError } from '../../core/ports/TranslatorPort';
 
 const MODELS_TIMEOUT_MS = 15_000;
+const RETRY_DELAY_MS = 500;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 // Helpers such as prompt guards, embeddings and speech models are chat-shaped but useless
 // for dictionary translation; id patterns catch the ones without modality metadata.
@@ -78,23 +81,37 @@ export async function listProviderModels(
   const endpoint = `${config.baseUrl.trim().replace(/\/+$/, '')}/models`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), MODELS_TIMEOUT_MS);
-  let response: Response;
+  let response: Response | null = null;
   try {
-    response = await fetchImpl(endpoint, {
-      method: 'GET',
-      headers: {
-        authorization: `Bearer ${config.apiKey}`,
-        ...(config.extraHeaders ?? {}),
-      },
-      signal: controller.signal,
-    });
-  } catch {
-    if (controller.signal.aborted) {
-      throw new TranslatorError('translation-timeout', `${config.label} did not answer in 15 s`);
+    // One retry for a transient drop; the 15 s deadline covers both attempts.
+    for (let attempt = 0; attempt < 2 && response === null; attempt += 1) {
+      try {
+        response = await fetchImpl(endpoint, {
+          method: 'GET',
+          headers: {
+            authorization: `Bearer ${config.apiKey}`,
+            ...(config.extraHeaders ?? {}),
+          },
+          signal: controller.signal,
+        });
+      } catch {
+        if (controller.signal.aborted) {
+          throw new TranslatorError(
+            'translation-timeout',
+            `${config.label} did not answer in 15 s`,
+          );
+        }
+        if (attempt === 0) {
+          await sleep(RETRY_DELAY_MS);
+        }
+      }
     }
-    throw new TranslatorError('translation-network', `Could not reach ${config.label}`);
   } finally {
     clearTimeout(timeout);
+  }
+
+  if (response === null) {
+    throw new TranslatorError('translation-network', `Could not reach ${config.label}`);
   }
 
   if (response.status === 401 || response.status === 403) {

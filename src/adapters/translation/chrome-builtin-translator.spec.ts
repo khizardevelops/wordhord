@@ -43,6 +43,34 @@ describe('ChromeBuiltinTranslator', () => {
     });
   });
 
+  it('does not silently download a model from a translation request', async () => {
+    const create = vi.fn(async () => ({
+      translate: async () => 'to run',
+      destroy: () => {},
+    }));
+    installTranslator({ availability: async () => 'downloadable', create });
+
+    await expect(new ChromeBuiltinTranslator().translate('correr', 'es', 'en')).rejects.toMatchObject({
+      code: 'translator-unavailable',
+      message: expect.stringContaining('Settings'),
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('reports a downloading model instead of starting a second download', async () => {
+    const create = vi.fn(async () => ({
+      translate: async () => 'to run',
+      destroy: () => {},
+    }));
+    installTranslator({ availability: async () => 'downloading', create });
+
+    await expect(new ChromeBuiltinTranslator().translate('correr', 'es', 'en')).rejects.toMatchObject({
+      code: 'translator-unavailable',
+      message: expect.stringContaining('downloading'),
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('times out instead of hanging when create() never settles', async () => {
     vi.useFakeTimers();
     installTranslator({ create: () => new Promise<ChromeTranslatorInstance>(() => {}) });

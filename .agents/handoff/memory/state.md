@@ -8,11 +8,13 @@ Describe how the project works right now. Keep this present-tense and accurate. 
 
 Work sits on stacked local branches: `ui-glass-foundation` ("Glass on Solid" redesign,
 committed as `51ddf34`), `phase-3-sync-checks` (docs + stateful sync harness, `9f4d02a`),
-`fix/model-picker` (real model `<select>`s, `a1b0a52`), and `feat/multiword-selection`
-(phrase selection + settings modifier). Nothing is pushed. The content-script popover gets
+`fix/model-picker` (real model `<select>`s, `a1b0a52`), `feat/multiword-selection`
+(phrase selection + settings modifier), and `phase-4-builtin-honesty` (Phase 4 Stage 1,
+Solution C). Nothing is pushed. The project license is now **AGPL-3.0-only**
+(`LICENSE`, `package.json`, `README.md`, `docs/LICENSES.md`). The content-script popover gets
 its tokens from a `.wh-theme` wrapper inside its Shadow DOM, because `:root`/`html`
-selectors cannot match there. Current verification is 269 Vitest specs, both builds, a
-41-check Phase 1 harness, a 32-check dashboard harness and a 13-check sync harness.
+selectors cannot match there. Current verification is 285 Vitest specs, both builds, a
+44-check Phase 1 harness, a 35-check dashboard harness and a 13-check sync harness.
 
 Phase 1 (Chrome MV3 MVP) is implemented and verified on `phase-1-mvp`; Phase 2 (dashboard,
 TTS, stats, data tools) on `phase-2-dashboard`; Phase 3 Part A (two-way Anki sync) merged
@@ -121,6 +123,13 @@ package and speech with installed voices remain unverified.
   (works in pages and workers). Cards keep their schedule (`crt`-independent due, interval,
   reps, lapses, queue); cards without translations are skipped. Built in the dashboard
   page on demand, so the 688 kB wasm asset is only fetched when asked for.
+- **Built-in translator honesty** (`entrypoints/options/builtin-translator.ts`): reads
+  `Translator.availability()` into `unsupported` / `unavailable` / `downloadable` /
+  `downloading` / `available`; Settings → Translation shows a status pill, an explicit
+  download-consent message, a real `downloadprogress` bar (MB + percent) and Cancel; a
+  missing/unsupported API links to the offline dictionary section. `ChromeBuiltinTranslator`
+  now refuses `downloadable` and `downloading` with a typed error, so a page lookup never
+  silently starts a model download. 16 new specs; the browser harness is 44/44.
 
 ## Phrase selection (`feat/multiword-selection`)
 

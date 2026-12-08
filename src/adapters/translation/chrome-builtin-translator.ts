@@ -69,6 +69,17 @@ export class ChromeBuiltinTranslator implements TranslatorPort {
       );
     }
 
+    // Never let a read-time translation silently start a large model download. The user
+    // approves downloads in Settings → Translation (Solution C in the Phase 4 memo).
+    if (availability === 'downloadable' || availability === 'downloading') {
+      throw new TranslatorError(
+        'translator-unavailable',
+        availability === 'downloading'
+          ? `The built-in ${sourceLang} → ${targetLang} model is still downloading. Try again when it finishes.`
+          : `The built-in ${sourceLang} → ${targetLang} model is not downloaded. Open Settings → Translation to download it.`,
+      );
+    }
+
     let instance: ChromeTranslatorInstance | null = null;
     let finished = false;
     // A create() that loses the race still resolves eventually; destroy it then.

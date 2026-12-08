@@ -107,4 +107,66 @@ describe('listProviderModels', () => {
       listProviderModels(CONFIG, fetchMock as unknown as typeof fetch),
     ).rejects.toMatchObject({ code: 'translation-parse' });
   });
+
+  it('retries a transient network drop once', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockResolvedValueOnce(jsonResponse({ data: [{ id: 'chat-1' }] }));
+
+      const pending = listProviderModels(CONFIG, fetchMock as unknown as typeof fetch);
+      await vi.advanceTimersByTimeAsync(500);
+
+      await expect(pending).resolves.toEqual(['chat-1']);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports a network failure after both attempts', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      });
+
+      const pending = listProviderModels(CONFIG, fetchMock as unknown as typeof fetch);
+      const assertion = expect(pending).rejects.toMatchObject({
+        code: 'translation-network',
+        message: 'Could not reach Groq',
+      });
+      await vi.advanceTimersByTimeAsync(500);
+
+      await assertion;
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not retry once the 15 s deadline has passed', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () =>
+              reject(new DOMException('The operation was aborted.', 'AbortError')),
+            );
+          }),
+      );
+
+      const pending = listProviderModels(CONFIG, fetchMock as unknown as typeof fetch);
+      const assertion = expect(pending).rejects.toMatchObject({ code: 'translation-timeout' });
+      await vi.advanceTimersByTimeAsync(15_000);
+
+      await assertion;
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

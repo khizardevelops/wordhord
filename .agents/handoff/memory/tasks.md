@@ -6,15 +6,18 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Now
 
-1. Human visual acceptance in real Chrome/Firefox: theme toggle persistence, popup and
+1. Stage 2 — lexicon pipeline on `phase-4-lexicon-pipeline`: `scripts/build-lexicon.ts`,
+   the versioned pack format, the full 22.8k-lemma `es→en` pack, the Yomitan-adapted
+   deinflection tables, and the CC BY-SA `NOTICE`.
+2. Human visual acceptance in real Chrome/Firefox: theme toggle persistence, popup and
    in-page popover in both themes, Settings panels at narrow widths, and the phrase
    selection modifier with a real mouse/trackpad.
-2. Real-Anki acceptance for Phase 3: import
+3. Real-Anki acceptance for Phase 3: import
    `.cache/dash-profile/exported.apkg` (produced by `node .cache/e2e-dashboard.mjs`) into a
    real Anki, confirm 2 cards land in `LanguageImmersion::es`, grade one, then re-export and
    re-import to prove the stable note ids update instead of duplicating.
-3. Settings sanity against a live provider/Anki: "Load models" with the real Groq key,
-   Test connection, deck suggestions from a running AnkiConnect.
+4. Settings sanity: live Groq `/models` is verified (5 models); still confirm Test
+   connection and deck suggestions against a running AnkiConnect.
 
 ## Next
 
@@ -27,6 +30,16 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Done
 
+- Live Groq `/models` verified with the saved key in the running dev extension after a
+  transient "Could not reach Groq"; `listProviderModels` now retries a dropped request once
+  (BUG-010, 285 specs).
+- Phase 4 Part A approved by the human on 2026-12-08; the project license moved to
+  **AGPL-3.0-only** (`LICENSE`, `package.json`, `README.md`) with a full third-party audit in
+  `docs/LICENSES.md`. Yomitan's GPL-3.0 deinflection tables are now allowed.
+- Stage 1 on `phase-4-builtin-honesty`: built-in translator availability states, explicit
+  download consent, progress bar with MB/percent, Cancel, offline-dictionary link, and a
+  typed refusal so translation never silently downloads a model. 285 specs; `.cache/e2e.mjs`
+  44/44 (new state-render check).
 - Fixed model selection not persisting: permission checks no longer re-prompt for an
   already-granted origin, and the picker emits an explicit change value. Live Groq test
   selects `openai/gpt-oss-120b`, saves it, and translates with it (10/10 checks).

@@ -23,6 +23,14 @@
   import TtsSettings from './TtsSettings.svelte';
   import { LANGUAGE_OPTIONS } from './language-options';
   import {
+    formatBytes,
+    prepareBuiltinTranslator,
+    readBuiltinAvailability,
+    type BuiltinAvailability,
+    type BuiltinDownload,
+    type BuiltinDownloadProgress,
+  } from './builtin-translator';
+  import {
     apiKeyDisplayValue,
     applyPreset,
     beginApiKeyEdit,
@@ -130,6 +138,15 @@
   let modelsError = $state<string | null>(null);
   let testPill = $state<{ tone: 'ok' | 'warn' | 'err'; label: string } | null>(null);
 
+  // ---------------------------------------------------- builtin translator (Solution C)
+  let builtinStatus = $state<BuiltinAvailability>({ state: 'unsupported' });
+  let builtinChecking = $state(false);
+  let builtinDownloading = $state(false);
+  let builtinProgress = $state<BuiltinDownloadProgress | null>(null);
+  let builtinError = $state<string | null>(null);
+  let builtinHandle: BuiltinDownload | null = null;
+  let builtinRequestId = 0;
+
   const MODIFIER_LABELS: Record<SelectionModifierKey, string> = {
     Alt: 'Alt / Option',
     Shift: 'Shift',
@@ -171,6 +188,138 @@
     return (
       LANGUAGE_OPTIONS.find((language) => language.code === code)?.label ?? code.toUpperCase()
     );
+  }
+
+  const builtinPair = $derived(
+    activeProfile
+      ? `${languageLabel(activeProfile.targetLang)} → ${languageLabel(activeProfile.nativeLang)}`
+      : '',
+  );
+  const builtinStateLabel = $derived.by(() => {
+    if (!settings.builtinTranslatorEnabled) return 'off';
+    if (builtinChecking) return 'checking';
+    if (builtinDownloading) return 'downloading';
+    switch (builtinStatus.state) {
+      case 'available':
+        return 'ready';
+      case 'downloadable':
+        return 'not installed';
+      case 'downloading':
+        return 'downloading';
+      case 'unsupported':
+        return 'unsupported';
+      default:
+        return 'unavailable';
+    }
+  });
+  const builtinTone = $derived(
+    !settings.builtinTranslatorEnabled || builtinChecking
+      ? 'accent'
+      : builtinStatus.state === 'available'
+        ? 'ok'
+        : builtinStatus.state === 'downloadable' || builtinStatus.state === 'downloading'
+          ? 'warn'
+          : 'err',
+  );
+  const builtinPercent = $derived(
+    builtinProgress?.fraction != null ? Math.round(builtinProgress.fraction * 100) : null,
+  );
+  const builtinProgressLabel = $derived.by(() => {
+    if (!builtinProgress) {
+      return 'starting…';
+    }
+    const parts = [formatBytes(builtinProgress.loaded)];
+    if (builtinProgress.total > 0) {
+      parts.push(`of ${formatBytes(builtinProgress.total)}`);
+    }
+    if (builtinPercent != null) {
+      parts.push(`· ${builtinPercent}%`);
+    }
+    return parts.join(' ');
+  });
+
+  $effect(() => {
+    const profile = activeProfile;
+    const enabled = settings.builtinTranslatorEnabled;
+    void refreshBuiltinStatus(profile?.targetLang ?? '', profile?.nativeLang ?? '', enabled);
+  });
+
+  async function refreshBuiltinStatus(
+    sourceLang: string,
+    targetLang: string,
+    enabled: boolean,
+  ): Promise<void> {
+    const requestId = ++builtinRequestId;
+    builtinChecking = false;
+    builtinError = null;
+    if (!enabled) {
+      builtinStatus = { state: 'unavailable', reason: 'Browser built-in translation is turned off.' };
+      return;
+    }
+    if (sourceLang.length === 0 || targetLang.length === 0) {
+      builtinStatus = { state: 'unavailable', reason: 'Add a language profile to check this pair.' };
+      return;
+    }
+    builtinChecking = true;
+    const result = await readBuiltinAvailability(sourceLang, targetLang);
+    if (requestId !== builtinRequestId) {
+      return;
+    }
+    builtinStatus = result;
+    builtinChecking = false;
+  }
+
+  async function downloadBuiltinModel(): Promise<void> {
+    const profile = activeProfile;
+    if (!profile || builtinDownloading) {
+      return;
+    }
+    builtinError = null;
+    builtinDownloading = true;
+    builtinProgress = { loaded: 0, total: 0, fraction: null };
+    const handle = prepareBuiltinTranslator(
+      profile.targetLang,
+      profile.nativeLang,
+      (progress) => {
+        builtinProgress = progress;
+      },
+    );
+    builtinHandle = handle;
+    try {
+      const instance = await handle.result;
+      // The model is installed now; the background creates its own instance on demand.
+      instance.destroy();
+      builtinStatus = { state: 'available' };
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'The model download failed.';
+      if (message !== 'Download cancelled') {
+        builtinError = message;
+      }
+      builtinStatus = { state: 'downloadable' };
+    } finally {
+      builtinDownloading = false;
+      builtinProgress = null;
+      builtinHandle = null;
+    }
+  }
+
+  function cancelBuiltinDownload(): void {
+    builtinHandle?.cancel();
+  }
+
+  function checkBuiltinAgain(): void {
+    const profile = activeProfile;
+    void refreshBuiltinStatus(
+      profile?.targetLang ?? '',
+      profile?.nativeLang ?? '',
+      settings.builtinTranslatorEnabled,
+    );
+  }
+
+  function focusOfflineDictionary(): void {
+    document
+      .getElementById('offline-dictionary')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   onMount(async () => {
@@ -873,6 +1022,84 @@
             </PickCard>
           </div>
 
+          <div class="card pad mt-4" id="builtin-translator-card">
+            <div class="section-head">
+              <h2 class="text-[14px]">Browser translator model</h2>
+              <span class="pill mono {builtinTone}">
+                <span class="dot"></span>{builtinStateLabel}
+              </span>
+            </div>
+
+            {#if !settings.builtinTranslatorEnabled}
+              <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
+                The browser built-in translator is turned off. Turn it on above to install a
+                model, or keep using a BYOK provider.
+              </p>
+            {:else if builtinChecking}
+              <p class="mt-1 text-[12.5px] text-[var(--fg-muted)]">
+                Checking the model for {builtinPair}…
+              </p>
+            {:else if builtinStatus.state === 'available'}
+              <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
+                Ready for {builtinPair}. Chrome downloaded this on-device model and can remove it;
+                translations never leave your device.
+              </p>
+            {:else if builtinStatus.state === 'downloadable'}
+              <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
+                Chrome will download the {builtinPair} model from Google, usually tens of MB. The
+                download is managed by Chrome and can be removed later. Translation runs on your
+                device.
+              </p>
+              {#if !builtinDownloading}
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                  <HairlineButton variant="primary" size="sm" onclick={downloadBuiltinModel}>
+                    Download model
+                  </HairlineButton>
+                  <HairlineButton size="sm" onclick={checkBuiltinAgain}>Check again</HairlineButton>
+                </div>
+              {/if}
+            {:else if builtinStatus.state === 'downloading'}
+              <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
+                Chrome is already downloading the {builtinPair} model. This card updates when it
+                finishes.
+              </p>
+            {:else if builtinStatus.state === 'unsupported'}
+              <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
+                {builtinStatus.reason ?? 'This browser does not expose the built-in Translator API.'}
+                Use a BYOK provider, or the offline dictionary packs in development.
+              </p>
+              <div class="mt-3">
+                <HairlineButton size="sm" onclick={focusOfflineDictionary}>
+                  See offline dictionary options
+                </HairlineButton>
+              </div>
+            {:else}
+              <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
+                {builtinStatus.reason ?? `Chrome has no built-in model for ${builtinPair}.`}
+                Try a BYOK provider instead.
+              </p>
+            {/if}
+
+            {#if builtinDownloading}
+              <div class="mt-3">
+                <div class="flex items-center justify-between gap-2 text-[11.5px]">
+                  <span class="text-[var(--fg-muted)]">{builtinProgressLabel}</span>
+                  <HairlineButton size="sm" onclick={cancelBuiltinDownload}>Cancel</HairlineButton>
+                </div>
+                <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--glass-inset)]">
+                  <div
+                    class="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300"
+                    style={`width: ${builtinPercent ?? 0}%`}
+                  ></div>
+                </div>
+              </div>
+            {/if}
+
+            {#if builtinError}
+              <p class="mt-2 text-[11.5px] text-[var(--danger)]">{builtinError}</p>
+            {/if}
+          </div>
+
           {#if byokSelected}
             <div class="card pad mt-4">
               <h3 class="text-[14px] font-bold">Provider</h3>
@@ -1044,19 +1271,31 @@
             <div class="kv">
               <span class="k"><span class="mono mr-2 text-[var(--fg-faint)]">2</span>
                 Browser built-in</span>
-              <span class="v mono">{settings.builtinTranslatorEnabled ? 'available' : 'off'}
+              <span class="v mono">{settings.builtinTranslatorEnabled ? builtinStateLabel : 'off'}
               </span>
             </div>
             <div class="kv">
               <span class="k"><span class="mono mr-2 text-[var(--fg-faint)]">3</span>
                 Offline dictionary</span>
-              <span class="v mono text-[var(--fg-faint)]">Phase 4 · not yet</span>
+              <span class="v mono text-[var(--fg-faint)]">Phase 4 · in development</span>
             </div>
             <div class="kv">
               <span class="k"><span class="mono mr-2 text-[var(--fg-faint)]">4</span>
                 Open in Google Translate</span>
               <span class="v mono">always offered</span>
             </div>
+          </div>
+
+          <div class="card pad mt-4" id="offline-dictionary">
+            <div class="section-head">
+              <h2 class="text-[14px]">Offline dictionary</h2>
+              <span class="hint">Phase 4 · in development</span>
+            </div>
+            <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
+              Per-language Wiktionary packs — senses, parts of speech and example sentences — will
+              be downloadable here, so lookups work with zero network and no key. The first pack is
+              Spanish → English; French, German and Russian follow.
+            </p>
           </div>
         </section>
 

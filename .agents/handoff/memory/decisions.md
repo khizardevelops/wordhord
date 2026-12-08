@@ -6,6 +6,20 @@ Record settled decisions and the reasoning behind them.
 
 ## Active Decisions
 
+- **The project license is AGPL-3.0-only** (human decision, 2026-12-08). Copyleft is
+  intentional, not accidental. GPL-3.0 code may be combined into this AGPL-3.0 work under
+  GPLv3 §13 / AGPLv3 §13, so Yomitan's GPL-3.0 deinflection tables may be **adapted** (with
+  attribution, change notes and notices) instead of re-deriving morphology from scratch.
+  Dictionary packs stay data under CC BY-SA 4.0. Full audit: `docs/LICENSES.md`.
+- **Phase 4 Part A was signed off and Stage 1 shipped.** The human approved C + B for
+  `es↔en` (Bergamot NMT deferred), the full 22.8k-lemma `es→en` pack, GitHub Releases
+  hosting, CC BY-SA 4.0 packs, "Prefer offline dictionary" on by default, and skipping BYOK
+  when `navigator.onLine === false`; next pairs are `fr`, `de`, `ru`. Solution C makes the
+  Chrome built-in translator honest: `Translator.availability()` maps to
+  `unsupported`/`unavailable`/`downloadable`/`downloading`/`available`, Settings shows the
+  state, a consent message, a real `downloadprogress` bar (MB + percent) and Cancel, and a
+  translation request **never** starts a silent model download (`downloadable`/`downloading`
+  are typed errors that point at Settings). See `docs/OFFLINE_TRANSLATION_DECISION.md`.
 - **Branches follow the phase pack**: `main` holds the prompt pack baseline; each phase
   gets its own branch (`phase-1-mvp`), with one commit per milestone for bisecting.
 - **bun is the only package manager**; `bun.lock` is the only lockfile.
