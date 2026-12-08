@@ -50,12 +50,17 @@ Surfaces (extension id from `chrome://extensions`):
 Acceptance scripts (headless Chrome for Testing via CDP; start them after `bun run build`):
 
 ```bash
-node .cache/e2e.mjs            # Phase 1 flow + phrase selection, 41 checks (fakes AnkiConnect on 127.0.0.1:8765)
+node .cache/e2e.mjs            # Phase 1 flow + phrase selection, 42 checks (fakes AnkiConnect on 127.0.0.1:8765)
 node .cache/e2e-dashboard.mjs  # dashboard/settings UI, 35 checks incl. the .apkg round trip
 node .cache/e2e-sync.mjs       # two-way Anki sync, 13 checks (stateful AnkiConnect fake)
 node .cache/screens.mjs        # dashboard + settings screenshots in both themes -> .cache/shots
 node .cache/apkg-inspect.mjs .cache/dash-profile  # read a package back with SQLite
+GROQ_API_KEY=... node .cache/e2e-groq.mjs  # live Groq: /models, themed picker, Test connection, translation
 ```
+
+`.cache/e2e-groq.mjs` adds a **test-only** `https://api.groq.com/*` host permission to
+`.output/chrome-mv3/manifest.json` before launch (rebuild afterwards to restore the shipped
+manifest) and deletes its browser profile so the key does not linger on disk.
 
 `.cache/e2e-dashboard.mjs` writes the exported package to `.cache/dash-profile/exported.apkg`
 by capturing the download in-page, then reopens it with `sql.js` to assert schema, notes,

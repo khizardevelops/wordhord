@@ -56,6 +56,27 @@ Current bug entry:
 
 Keep a concise, verifiable history here. Add newly fixed bugs first.
 
+### BUG-006 — Settings actions threw `setBusy is not defined`
+- Fixed: 2026-12-08
+- Cause: the "Glass on Solid" commit deleted the local `setBusy` helper while leaving its
+  calls. `tsc` does not check `.svelte` files, so the build stayed green; at runtime the
+  Load models, Test connection and Anki sync buttons threw before doing any work. This was
+  the real reason the model list stayed empty even after pressing Load models.
+- Resolution: restored `setBusy` in `Options.svelte`; `hydrateModels` also clears its
+  loading flag in a `finally` so a failed refresh cannot leave the picker spinning.
+- Verification: live Groq harness loads five chat models, auto-hydrates the options picker,
+  saves config, returns real translation senses and reports "Connected" from the UI button.
+- Reference: `src/entrypoints/options/Options.svelte`
+
+### BUG-007 — Chat-model filter dropped `safeguard` models
+- Fixed: 2026-12-08
+- Cause: the non-chat name filter matched a bare `guard`, so Groq's
+  `openai/gpt-oss-safeguard-20b` was hidden along with real moderation helpers.
+- Resolution: only `prompt-guard` and separator-prefixed guard ids (`llama-guard`) are
+  filtered; `safeguard` stays selectable. Spec covers both cases.
+- Verification: live Groq list returns five chat models including the safeguard model.
+- Reference: `src/adapters/translation/provider-models.ts`
+
 ### BUG-004 — Built-in TTS was never considered available
 - Fixed: 2026-12-07
 - Cause: availability was probed inside the service worker, which never has

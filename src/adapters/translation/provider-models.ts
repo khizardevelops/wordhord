@@ -6,7 +6,7 @@ const MODELS_TIMEOUT_MS = 15_000;
 // Helpers such as prompt guards, embeddings and speech models are chat-shaped but useless
 // for dictionary translation; id patterns catch the ones without modality metadata.
 const NON_CHAT_MODEL =
-  /(whisper|orpheus|prompt-guard|guard|embed|tts|audio|speech|rerank|moderation)/i;
+  /(whisper|orpheus|prompt-guard|(?:^|[\/-])guard|embed|tts|audio|speech|rerank|moderation)/i;
 
 interface ModelEntry {
   id: string;

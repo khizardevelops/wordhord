@@ -1,4 +1,6 @@
 <script lang="ts">
+  import SelectMenu from './SelectMenu.svelte';
+
   export interface ModelOption {
     value: string;
     label: string;
@@ -45,21 +47,7 @@
   {:else if options.length > 0}
     <div class="mp-row">
       <div class="mp-select-wrap">
-        <select
-          class="mp-select"
-          bind:value
-          {disabled}
-          aria-label={label}
-        >
-          {#each options as option (option.value)}
-            <option value={option.value}>{option.label}</option>
-          {/each}
-        </select>
-        <span class="mp-chevron" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </span>
+        <SelectMenu bind:value {options} ariaLabel={label} {disabled} class="mp-trigger" />
       </div>
       {#if onfetch}
         <button
@@ -135,60 +123,16 @@
     gap: 8px;
   }
 
+  :global(.mp-trigger) {
+    min-height: 42px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+  }
+
   .mp-select-wrap {
     position: relative;
     flex: 1;
     min-width: 0;
-  }
-
-  .mp-select {
-    width: 100%;
-    height: 42px;
-    appearance: none;
-    padding: 0 40px 0 13px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--glass-inset);
-    color: var(--fg);
-    font-family: var(--font-mono);
-    font-size: 12.5px;
-    text-overflow: ellipsis;
-    cursor: pointer;
-    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
-  }
-
-  .mp-select:hover:not(:disabled) {
-    border-color: var(--fg-faint);
-    background: var(--glass);
-  }
-
-  .mp-select:focus-visible {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: var(--shadow-ring);
-  }
-
-  .mp-select:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-  }
-
-  .mp-chevron {
-    position: absolute;
-    top: 50%;
-    right: 13px;
-    display: grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    color: var(--fg-faint);
-    transform: translateY(-50%);
-    pointer-events: none;
-  }
-
-  .mp-chevron svg {
-    width: 14px;
-    height: 14px;
   }
 
   .mp-refresh {

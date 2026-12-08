@@ -55,6 +55,12 @@ package and speech with installed voices remain unverified.
   Highlight painting, caret hit-testing, Shadow DOM Svelte popover with inline review and
   speech), `popup/`, `options/` (profiles, translation/speech BYOK, Anki + two-way sync,
   highlights, JSON export/import, sticky section nav), and `dashboard/`.
+- **Every dropdown is the themed `SelectMenu` listbox** (trigger + opaque popover, keyboard
+  arrows/Home/End/Enter/Escape, click-outside, check mark, above-trigger mode for the
+  content popover). No native `<select>` remains in settings, dashboard or the in-page
+  overlay; language/deck suggestions still use `<datalist>` inputs. In the same pass the
+  missing `setBusy` helper was restored in `Options.svelte` (Load models, Test connection
+  and Anki sync had been throwing at runtime).
 - **Options UX is dropdown-first**: provider, language and deck fields are selects or
   `<datalist>` suggestions (languages from `options/language-options.ts`, decks from the
   Anki status response). Presets carry no model ids at all: the model field offers only the
@@ -81,7 +87,7 @@ package and speech with installed voices remain unverified.
   fixed-height windowing; charts are hand-rolled SVG.
 - **Design system** (`src/ui/components`): GlassCard (resting/hero/floating), HairlineButton,
   StatusPill, StateBadge styling via StatusPill, StatTile, EmptyState, GlassInput,
-  GlassSelect, ConfirmDialog, GlassPopover, Modal (focus trap/Esc/backdrop), KvRow,
+  GlassSelect, SelectMenu, ModelPicker, ConfirmDialog, GlassPopover, Modal (focus trap/Esc/backdrop), KvRow,
   SettingRow, PickCard, PosChip, Snippet, Dropzone, ToggleSwitch, ThemeToggle, ToastHost.
   `src/ui/theme.ts` applies `data-theme` to `<html>` from `localStorage("wh-theme")` or the
   OS preference; `src/ui/theme.css` is the only token source (Inter + JetBrains Mono are

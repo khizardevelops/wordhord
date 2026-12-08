@@ -105,6 +105,10 @@
   let status = $state<Record<string, string>>({});
   let busy = $state<Record<string, boolean>>({});
 
+  function setBusy(section: string, value: boolean): void {
+    busy = { ...busy, [section]: value };
+  }
+
   let profileForm = $state({ targetLang: 'es', nativeLang: 'en', ankiDeck: defaultAnkiDeck('es') });
   let profileErrors = $state<Record<string, string | undefined>>({});
   let profileModal = $state(false);
@@ -437,7 +441,11 @@
       modelsLoading = false;
       return;
     }
-    await loadModels({ quiet: true });
+    try {
+      await loadModels({ quiet: true });
+    } finally {
+      modelsLoading = false;
+    }
   }
 
   /**
@@ -532,8 +540,7 @@
     }
   }
 
-  function onPresetChange(event: Event): void {
-    const id = (event.currentTarget as HTMLSelectElement).value;
+  function onPresetChange(id: string): void {
     byokPreset = id;
     const applied = applyPreset(id, { apiKey: providerKey(), label: byokLabel });
     fetchedModels = [];
@@ -998,12 +1005,9 @@
                 label="Modifier key"
                 value={settings.selectionModifierKey ?? 'Alt'}
                 options={MODIFIER_OPTIONS}
-                onchange={(event) =>
+                onchange={(value) =>
                   saveSettings(
-                    {
-                      selectionModifierKey: (event.currentTarget as HTMLSelectElement)
-                        .value as SelectionModifierKey,
-                    },
+                    { selectionModifierKey: value as SelectionModifierKey },
                     'selection',
                   )}
               />

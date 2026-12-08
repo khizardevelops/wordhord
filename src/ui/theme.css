@@ -62,6 +62,8 @@ html[data-theme='light'],
   --glass: rgba(255, 255, 255, 0.62);
   --glass-strong: rgba(255, 255, 255, 0.78);
   --glass-hover: rgba(255, 255, 255, 0.92);
+  /* dropdowns sit over dense rows: keep the surface opaque enough to read */
+  --menu-bg: #ffffff;
   --glass-inset: rgba(0, 0, 0, 0.045); /* neutral wells — no tint */
   --glass-blur: 22px;
   --glass-sat: 155%;
@@ -118,6 +120,7 @@ html[data-theme='dark'],
   --glass: rgba(255, 255, 255, 0.06);  /* neutral elevated glass over black */
   --glass-strong: rgba(30, 30, 32, 0.85);
   --glass-hover: rgba(255, 255, 255, 0.10);
+  --menu-bg: #17171a;
   --glass-inset: rgba(255, 255, 255, 0.05);
   --glass-blur: 24px;
   --glass-sat: 150%;
@@ -170,6 +173,7 @@ html[data-theme='dark'],
     --glass: rgba(255, 255, 255, 0.06);
     --glass-strong: rgba(30, 30, 32, 0.85);
     --glass-hover: rgba(255, 255, 255, 0.10);
+    --menu-bg: #17171a;
     --glass-inset: rgba(255, 255, 255, 0.05);
     --glass-blur: 24px;
     --glass-sat: 150%;
@@ -306,7 +310,7 @@ select.input {
 }
 input[type='color'].input { padding: 3px; cursor: pointer; }
 .field { display: flex; flex-direction: column; gap: 6px; }
-.field label { font-size: 12px; font-weight: 600; color: var(--fg-muted); }
+.field label, .field > span:first-child { font-size: 12px; font-weight: 600; color: var(--fg-muted); }
 
 /* ============================================================ CARDS */
 .card {

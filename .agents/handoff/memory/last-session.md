@@ -40,17 +40,35 @@ preset Speech providers both use it; custom TTS still types its id. Translation 
 shows an empty disabled select, and quiet hydration failures now surface inline instead of
 being swallowed. Checked with the Translation and Speech screenshots in `.cache/shots/`.
 
+## Also this session: live Groq + every dropdown
+
+A real Groq key was used (environment only, never committed) to exercise the extension
+end to end. Two real bugs surfaced: the UI commit had deleted `setBusy`, so Load models, Test
+connection and Anki sync all threw at runtime (the actual reason the model list stayed
+empty), and the chat-model name filter treated `safeguard` as a `guard` helper. Both are
+fixed. The live run now fetches five Groq chat models, auto-hydrates the saved picker,
+returns real dictionary senses for `banco`, and shows `Connected` after Test connection.
+
+All native `<select>` elements were then replaced by a custom `SelectMenu` listbox: themed
+opaque popover, selected check, press/arrow/Home/End/Escape keys, click-outside, and a
+`menuUp` mode for the in-page part-of-speech picker. It is used by GlassSelect, ModelPicker,
+the dashboard profile/sort/edit-POS pickers and the content overlay. Screenshots of the open
+menus in light and dark were reviewed and the menu background was made opaque after the
+first pass showed dashboard text bleeding through.
+
 ## Verified
 
 - `bun run typecheck`, `bun run lint`, `bun run test` (30 files / 269 specs).
 - `bun run build:chrome`, `bun run build:firefox`.
-- `.cache/e2e.mjs` 41/41: adds the options modifier card, an Alt-selection phrase token,
-  click-to-look-up, a saved phrase expanding from one selected word, plus the original 36
-  checks (rechecked after the rescan fix).
-- `.cache/e2e-dashboard.mjs` 35/35 (adds the Speech model list and the translation
-  fetch-first/empty-state checks); `.cache/e2e-sync.mjs` was not rerun this stage.
-- Screenshots reviewed for the Translation empty state and the Speech model picker; the
-  live provider fetch itself still relies on the unit-tested `/models` adapter.
+- `.cache/e2e.mjs` 42/42: themed modifier dropdown opens, saves `Control`, restores Alt,
+  plus the phrase-selection and original checks.
+- `.cache/e2e-dashboard.mjs` 35/35: Speech opens the themed audio-model list; translation
+  still waits for a fetched list.
+- `.cache/e2e-groq.mjs` 6/6 against the live key: model list/filter, saved config, real
+  translation senses, auto-hydrated picker, five options in the themed menu, Test
+  connection. The harness patches only the build output and removes its profile.
+- Screenshots reviewed for the open provider menu (light/dark) and collection sort menu in
+  `.cache/shots/`.
 
 ## Tried But Did Not Finish
 

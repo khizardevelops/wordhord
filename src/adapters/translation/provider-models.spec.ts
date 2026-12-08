@@ -28,13 +28,19 @@ describe('listProviderModels', () => {
           { id: 'playai-tts' },
           { id: 'nomic-embed-text-v1_5' },
           { id: 'llama-guard-4-12b' },
+          { id: 'openai/gpt-oss-safeguard-20b' },
         ],
       }),
     );
 
     const models = await listProviderModels(CONFIG, fetchMock as unknown as typeof fetch);
 
-    expect(models).toEqual(['llama-3.3-70b-versatile', 'openai/gpt-oss-120b']);
+    // `llama-guard` is a moderation helper; `safeguard` is a real chat model.
+    expect(models).toEqual([
+      'llama-3.3-70b-versatile',
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-safeguard-20b',
+    ]);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://api.groq.com/openai/v1/models');
     expect((init.headers as Record<string, string>).authorization).toBe(

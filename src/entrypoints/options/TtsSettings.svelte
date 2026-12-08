@@ -142,8 +142,8 @@
     byokRevealed = true;
   }
 
-  function onPresetChange(event: Event): void {
-    presetId = (event.currentTarget as HTMLSelectElement).value;
+  function onPresetChange(input: string): void {
+    presetId = input;
     const applied = applyPreset(presetId, {
       apiKey: keyField.hasSavedKey ? keyField.masked : '',
       label,

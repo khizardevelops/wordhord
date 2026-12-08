@@ -232,8 +232,7 @@
           ariaLabel="Sort collection"
           value={filters.sort}
           options={SORT_OPTIONS}
-          onchange={(event) =>
-            (filters = { ...filters, sort: (event.currentTarget as HTMLSelectElement).value as SortKey })}
+          onchange={(value) => (filters = { ...filters, sort: value as SortKey })}
         />
       </div>
       <HairlineButton onclick={exportSelected} disabled={selectedCards.length === 0}>
@@ -417,7 +416,7 @@
       label="Part of speech"
       value={editPos}
       options={POS_VALUES.map((pos) => ({ value: pos, label: pos }))}
-      onchange={(event) => (editPos = (event.currentTarget as HTMLSelectElement).value as Pos)}
+      onchange={(value) => (editPos = value as Pos)}
     />
     <GlassInput label="Sense note" bind:value={editSenseNote} placeholder="optional" />
     <GlassInput label="Context sentence" bind:value={editSentence} />

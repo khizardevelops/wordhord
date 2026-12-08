@@ -148,6 +148,13 @@ Record settled decisions and the reasoning behind them.
   keeping another index; profile libraries are small enough that this stays a single Dexie
   read and avoids a second matcher to invalidate.
 
+- **Dropdowns are custom listboxes, not native `<select>`.** One `SelectMenu` component
+  owns the trigger, popover, keyboard model and check mark, because native option menus
+  cannot be themed and were the ugliest surface in the app. Menu surfaces use the opaque
+  `--menu-bg` token so dense dashboard rows cannot bleed through. The content popover
+  passes `menuUp` and no longer clips the card. Language/deck inputs stay `<datalist>`
+  comboboxes because they need free text.
+
 ## Rejected Options
 
 - shadcn-svelte CLI: its init assumes a standalone SvelteKit layout and rewrites the global

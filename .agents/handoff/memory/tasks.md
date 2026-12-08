@@ -27,6 +27,12 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Done
 
+- All dropdowns are a custom `SelectMenu` listbox with themed opaque menus, keyboard
+  navigation and a selected check. Replaced native selects in Settings, dashboard profile/
+  sort/POS pickers, ModelPicker and the in-page part-of-speech picker. Restored the deleted
+  `setBusy` helper, which had broken Load models, Test connection and Anki sync. Verified
+  live against Groq: 5 chat models, auto-hydrated picker, saved config, real senses,
+  `Connected` test pill; temporary test permission removed from the build.
 - Model picking is fetch-first and visually its own field: shared `ModelPicker` (loading,
   error, retry, count badge, refresh icon, full-width mono select) used by Translation and
   preset Speech providers. Translation no longer renders a select until the provider list

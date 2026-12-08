@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Pos } from '../../../core/domain/VocabCard';
   import type { ReviewGrade } from '../../../core/domain/ReviewGrade';
+  import SelectMenu from '../../../ui/components/SelectMenu.svelte';
   import { emptyOverlay, type OverlayActions, type OverlayModel } from './overlay-types';
 
   let { actions }: { actions: OverlayActions } = $props();
@@ -133,7 +134,7 @@
           : model.selectionText}”
       </button>
     {:else}
-      <div class="glass-surface overflow-hidden p-3">
+      <div class="glass-surface p-3">
         <div class="mb-2 flex items-start justify-between gap-2">
           <div>
             {#if model.mode === 'card' && model.card}
@@ -182,18 +183,18 @@
 
         {#if model.mode === 'translate'}
           {#if model.translation && model.translation.senses.length > 0}
-            <label class="mb-1 block text-[11px] font-medium text-[var(--glass-text-muted)]" for="wh-pos">
+            <span class="mb-1 block text-[11px] font-medium text-[var(--glass-text-muted)]">
               Part of speech
-            </label>
-            <select
-              id="wh-pos"
-              class="glass-focus mb-2 w-full rounded-md border border-[var(--glass-border)] bg-transparent px-2 py-1 text-[12px]"
-              bind:value={chosenPos}
-            >
-              {#each POS_OPTIONS as option (option)}
-                <option value={option}>{option}</option>
-              {/each}
-            </select>
+            </span>
+            <div class="mb-2">
+              <SelectMenu
+                value={chosenPos}
+                options={POS_OPTIONS.map((option) => ({ value: option, label: option }))}
+                ariaLabel="Part of speech"
+                menuUp
+                onchange={(value) => (chosenPos = value as Pos)}
+              />
+            </div>
 
             <ul class="mb-2 max-h-40 space-y-1 overflow-auto">
               {#each model.translation.senses as sense, index (index)}

@@ -107,7 +107,7 @@
             ariaLabel="Active profile"
             value={activeProfile?.id ?? ''}
             options={profileOptions}
-            onchange={(event) => switchProfile((event.currentTarget as HTMLSelectElement).value)}
+            onchange={(value) => switchProfile(value)}
           />
         </div>
       {/if}
