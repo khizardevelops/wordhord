@@ -7,11 +7,12 @@ Describe how the project works right now. Keep this present-tense and accurate. 
 ## Current State
 
 Work sits on stacked local branches: `ui-glass-foundation` ("Glass on Solid" redesign,
-committed as `51ddf34`), `phase-3-sync-checks` (docs + stateful sync harness, `9f4d02a`),
-`fix/model-picker` (real model `<select>`s, `a1b0a52`), `feat/multiword-selection`
+committed as `9f2a95a`), `phase-3-sync-checks` (docs + stateful sync harness, `67af150`),
+`fix/model-picker` (real model `<select>`s, `3d67045`), `feat/multiword-selection`
 (phrase selection + settings modifier), `phase-4-builtin-honesty` (Phase 4 Stage 1,
-Solution C, committed `bf868a7`) and `phase-4-lexicon-pipeline` (Phase 4 Stage 2, the
-pack pipeline and the first `es→en` pack). Nothing is pushed. The project license is now **AGPL-3.0-only**
+Solution C, committed `c00f59a`) and `phase-4-lexicon-pipeline` (Phase 4 Stage 2, the
+pack pipeline and the first `es→en` pack). Pushed to the private
+`khizardevelops/wordhord` repository. The project license is now **AGPL-3.0-only**
 (`LICENSE`, `package.json`, `README.md`, `docs/LICENSES.md`). The content-script popover gets
 its tokens from a `.wh-theme` wrapper inside its Shadow DOM, because `:root`/`html`
 selectors cannot match there. Current verification is 292 Vitest specs (32 files), both
@@ -27,8 +28,8 @@ CC BY-SA 4.0; the code is AGPL-3.0-only.
 
 Phase 1 (Chrome MV3 MVP) is implemented and verified on `phase-1-mvp`; Phase 2 (dashboard,
 TTS, stats, data tools) on `phase-2-dashboard`; Phase 3 Part A (two-way Anki sync) merged
-into `main` as `e60cfe1`. Phase 3 Part B (`.apkg` export) is implemented on
-`phase-3-apkg` (commit `3f3b379`) and Phase 3 Part C (Firefox parity) on `phase-3-firefox`.
+into `main` as `5789bc1`. Phase 3 Part B (`.apkg` export) is implemented on
+`phase-3-apkg` (commit `b2dca8a`) and Phase 3 Part C (Firefox parity) on `phase-3-firefox`.
 The tree typechecks, lints, passes 256 Vitest tests and builds for both browsers. The Phase 1 browser harness (35 checks) and the dashboard harness
 (31 checks, now including a `.apkg` round trip) pass. Dev mode is one command
 (`bun run dev`) and hot-reloads. Visual judgement (popover placement, wave animation,

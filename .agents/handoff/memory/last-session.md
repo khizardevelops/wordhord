@@ -6,7 +6,7 @@ Write a clear handoff for the next agent.
 
 ## Summary
 
-Stage 1 was committed as `bf868a7` on `phase-4-builtin-honesty`, then work moved to
+Stage 1 was committed as `c00f59a` on `phase-4-builtin-honesty`, then work moved to
 `phase-4-lexicon-pipeline` and Stage 2 shipped the lexicon pack format, build pipeline and
 the full `es→en` pack.
 

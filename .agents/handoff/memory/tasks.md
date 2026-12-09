@@ -84,11 +84,11 @@ Track current actionable work. Keep this scoped and ordered.
   import/export; 207 specs and 25 dashboard browser checks.
 - Phase 3 Part A on `phase-3-anki-firefox`: two-way sync engine, adaptive polling,
   options sync UI, collection sync badge, settings UX; 236 specs.
-- Settings model list now comes only from the provider's `GET /models` (commit `e60cfe1`);
+- Settings model list now comes only from the provider's `GET /models` (commit `5789bc1`);
   verified against the real Groq key, which reports 4 chat models.
-- Phase 3 Part B on `phase-3-apkg` (`3f3b379`): `.apkg` export (schema 11 via `sql.js` +
+- Phase 3 Part B on `phase-3-apkg` (`b2dca8a`): `.apkg` export (schema 11 via `sql.js` +
   `jszip`), Data page button, CSP wasm allowance, 31 dashboard browser checks
   (package round-tripped through SQLite in the harness).
-- Phase 3 Part C on `phase-3-firefox` (`e2ec774`): Firefox MV3 target, event-page parity,
+- Phase 3 Part C on `phase-3-firefox` (`8198067`): Firefox MV3 target, event-page parity,
   `extensionApi()` shim, cross-browser guard spec, `docs/BROWSER_DIFFERENCES.md`, AMO zip;
   256 specs, both builds green.
