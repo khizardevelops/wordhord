@@ -10,6 +10,8 @@ options page; they are not embedded in the extension zip.
 
 - `es-en.json.gz` — gzip JSON, schema 1.
 - `es-en.meta.json` — header, counts, source pin and the gzip SHA-256.
+- `manifest.json` — release catalogue read by the options page: pair, version,
+  file, bytes, SHA-256, schema and licenses.
 - `NOTICE` — attribution, license and change statement for the current build.
 
 ## Format
@@ -59,14 +61,16 @@ bun run build:lexicon \
 
 The input is the Kaikki Spanish extract:
 <https://kaikki.org/dictionary/downloads/es/es-extract.jsonl.gz> (103,226,090 B).
-The script writes the pack, its `.meta.json`, and `NOTICE`, and prints the
-counts plus both hashes. It is deterministic for a fixed input and `--built`
-date. `--pair fr-en --source-url ...` builds another pair from the same schema;
-the source is filtered on `lang_code` equal to the first half of `--pair`.
+The script writes the pack, its `.meta.json`, `NOTICE`, and upserts
+`manifest.json`, and prints the counts plus both hashes. It is deterministic
+for a fixed input and `--built` date. `--pair fr-en --source-url ...` builds
+another pair from the same schema; the source is filtered on `lang_code` equal
+to the first half of `--pair`.
 
 ## Release
 
-Upload the `.json.gz` and `.meta.json` (and `NOTICE`) to a `packs-v1` release.
-The options page reads the manifest, downloads the gzip, verifies the SHA-256,
-and stores it in IndexedDB. A rebuild that changes the content must bump
-`--built` and the manifest hash together.
+Upload `manifest.json`, the `.json.gz`, `.meta.json`, and `NOTICE` to a
+`packs-v1` release. The options page reads the manifest from
+`https://github.com/khizardevelops/wordhord/releases/download/packs-v1/manifest.json`,
+downloads the gzip, verifies the SHA-256, and stores it in IndexedDB. A rebuild
+that changes the content must bump `--built` and the manifest hash together.

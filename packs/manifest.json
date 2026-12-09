@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "packs": [
+    {
+      "pair": "es-en",
+      "version": "2026-12-08",
+      "file": "es-en.json.gz",
+      "bytes": 647090,
+      "sha256": "f2e2d950e19c65e8d0c5b1ece1af10139de0f1b29e441e6580475cb2bde70e8b",
+      "schema": 1,
+      "lemmaCount": 22692,
+      "headwordCount": 22813,
+      "built": "2026-12-08",
+      "license": "CC BY-SA 4.0"
+    }
+  ]
+}

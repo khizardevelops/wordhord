@@ -146,11 +146,10 @@ Any pair your translation provider supports, with 45+ common languages suggested
 ## Roadmap
 
 Wordhord already covers the core reading-and-review loop, the dashboard, Anki sync and
-Firefox support. The next area is **offline translation**: making translation work with zero
-network for learners whose browser or provider cannot help. That work is gated on a design
-decision and lands only once approved.
-
-See the [planning backlog](docs/planning/) for what is next.
+Firefox support. Offline translation is in development: the Spanish → English Wiktionary
+pack pipeline and the download manager are in place, with French, German and Russian to
+follow. See the [offline translation decision](docs/OFFLINE_TRANSLATION_DECISION.md) and the
+[planning backlog](docs/planning/) for what is next.
 
 ## For developers
 

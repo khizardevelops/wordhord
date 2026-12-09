@@ -28,9 +28,15 @@ export default defineConfig({
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
     },
-    // AnkiConnect is the only fixed-price host permission. Everything else (BYOK
-    // providers) is requested per-origin via optional host permissions.
-    host_permissions: ['http://127.0.0.1:8765/*'],
+    // AnkiConnect is the only fixed localhost permission. GitHub hosts serve the
+    // separately versioned offline dictionary packs; BYOK providers are still requested
+    // per-origin via optional host permissions.
+    host_permissions: [
+      'http://127.0.0.1:8765/*',
+      'https://github.com/*',
+      'https://objects.githubusercontent.com/*',
+      'https://release-assets.githubusercontent.com/*',
+    ],
     optional_host_permissions: ['https://*/*'],
   },
   vite: () => ({

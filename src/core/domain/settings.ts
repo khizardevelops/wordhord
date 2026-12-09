@@ -46,6 +46,11 @@ export interface ExtensionSettings {
   ttsVoiceUri: string | null;
   /** Hold this key while selecting text to keep the whole selection as one phrase. */
   selectionModifierKey: SelectionModifierKey;
+  /** Offline dictionary lookup preferences (Phase 4). */
+  lexicon: {
+    /** Use an installed pack before reaching for the network. */
+    preferOffline: boolean;
+  };
 }
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
@@ -64,6 +69,10 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   builtinTtsEnabled: true,
   ttsVoiceUri: null,
   selectionModifierKey: 'Alt',
+  lexicon: {
+    // Signed off in Phase 4: offline results are the default once a pack is installed.
+    preferOffline: true,
+  },
 };
 
 export interface ByokProviderPreset {
@@ -149,5 +158,6 @@ export function mergeSettings(
       tts: patch.byok ? patch.byok.tts : current.byok.tts,
     },
     siteToggles: { ...current.siteToggles, ...patch.siteToggles },
+    lexicon: { ...current.lexicon, ...patch.lexicon },
   };
 }

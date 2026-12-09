@@ -1,8 +1,4 @@
-import type {
-  ExportBlob,
-  ImportMode,
-  ImportSummary,
-} from '../../../core/domain/ExportBlob';
+import type { ExportBlob, ImportMode, ImportSummary } from '../../../core/domain/ExportBlob';
 import { EXPORT_FORMAT } from '../../../core/domain/ExportBlob';
 import type { ExtensionSettings } from '../../../core/domain/settings';
 import type { LanguageProfile } from '../../../core/domain/LanguageProfile';
@@ -18,9 +14,11 @@ export const DASHBOARD_EXPORT_VERSION = 1;
 export type RedactedSettings = Omit<ExtensionSettings, 'byok'> & {
   redacted: true;
   byok: {
-    translation: (Omit<NonNullable<ExtensionSettings['byok']['translation']>, 'apiKey'> & {
-      apiKey: '';
-    }) | null;
+    translation:
+      | (Omit<NonNullable<ExtensionSettings['byok']['translation']>, 'apiKey'> & {
+          apiKey: '';
+        })
+      | null;
     tts: (Omit<NonNullable<ExtensionSettings['byok']['tts']>, 'apiKey'> & { apiKey: '' }) | null;
   };
 };
@@ -73,9 +71,7 @@ export function buildExportFile(
   };
 }
 
-export type ParseResult =
-  | { ok: true; file: DashboardExportFile }
-  | { ok: false; error: string };
+export type ParseResult = { ok: true; file: DashboardExportFile } | { ok: false; error: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -171,6 +167,7 @@ function emptySettings(): ExtensionSettings {
     builtinTtsEnabled: true,
     ttsVoiceUri: null,
     selectionModifierKey: 'Alt',
+    lexicon: { preferOffline: true },
   };
 }
 
@@ -180,9 +177,7 @@ function nestSettings(settings: ExtensionSettings): ExtensionSettings {
     ...emptySettings(),
     ...settings,
     byok: {
-      translation: settings.byok?.translation
-        ? { ...settings.byok.translation, apiKey: '' }
-        : null,
+      translation: settings.byok?.translation ? { ...settings.byok.translation, apiKey: '' } : null,
       tts: settings.byok?.tts ? { ...settings.byok.tts, apiKey: '' } : null,
     },
   };

@@ -1,8 +1,21 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { createGunzip, gzipSync } from 'node:zlib';
+import {
+  MANIFEST_SCHEMA,
+  parsePackManifest,
+  type PackManifest,
+  type PackManifestEntry,
+} from '../src/core/lexicon/manifest';
 import {
   PACK_ATTRIBUTION,
   PACK_LICENSE,
@@ -33,6 +46,7 @@ interface Options {
   out: string;
   meta: string;
   notice: string;
+  manifest: string;
   pair: string;
   built: string;
   sourceName: string;
@@ -72,6 +86,7 @@ function parseOptions(): Options {
   const out = readArg('out') ?? join('packs', `${pair}.json.gz`);
   const meta = readArg('meta') ?? join(dirname(out), `${pair}.meta.json`);
   const notice = readArg('notice') ?? join(dirname(out), 'NOTICE');
+  const manifest = readArg('manifest') ?? join(dirname(out), 'manifest.json');
   const today = new Date().toISOString().slice(0, 10);
   const limitRaw = readArg('limit');
   const limit = limitRaw === undefined ? undefined : Number(limitRaw);
@@ -84,6 +99,7 @@ function parseOptions(): Options {
     out,
     meta,
     notice,
+    manifest,
     pair,
     built: readArg('built') ?? today,
     sourceName:
@@ -146,6 +162,21 @@ https://creativecommons.org/licenses/by-sa/4.0/.
 This pack is a data file distributed under ${pack.license}, independent of
 Wordhord's source code, which is licensed AGPL-3.0-only.
 `;
+}
+
+function upsertManifest(path: string, entry: PackManifestEntry): void {
+  let manifest: PackManifest = { schema: MANIFEST_SCHEMA, packs: [] };
+  if (existsSync(path)) {
+    try {
+      manifest = parsePackManifest(JSON.parse(readFileSync(path, 'utf8')));
+    } catch (cause) {
+      fail(`could not read ${path}: ${cause instanceof Error ? cause.message : String(cause)}`);
+    }
+  }
+  manifest.packs = [...manifest.packs.filter((pack) => pack.pair !== entry.pair), entry].sort(
+    (a, b) => a.pair.localeCompare(b.pair),
+  );
+  writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 async function main(): Promise<void> {
@@ -236,6 +267,18 @@ async function main(): Promise<void> {
       compressed.length,
     ),
   );
+  upsertManifest(options.manifest, {
+    pair: pack.pair,
+    version: pack.built,
+    file: basename(options.out),
+    bytes: compressed.length,
+    sha256: packSha256,
+    schema: pack.schema,
+    lemmaCount: pack.counts.lemmas,
+    headwordCount: pack.counts.headwords,
+    built: pack.built,
+    license: pack.license,
+  });
   if (options.raw) {
     writeFileSync(options.out.replace(/\.gz$/, ''), json);
   }
@@ -245,6 +288,7 @@ async function main(): Promise<void> {
       {
         pair: options.pair,
         out: options.out,
+        manifest: options.manifest,
         sourceLines,
         malformed,
         kept,

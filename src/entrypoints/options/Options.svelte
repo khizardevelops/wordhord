@@ -31,6 +31,17 @@
     type BuiltinDownloadProgress,
   } from './builtin-translator';
   import {
+    downloadPack,
+    fetchPackManifest,
+    installPackFromBytes,
+    PackError,
+    type PackDownloadProgress,
+  } from '../../core/lexicon/download';
+  import { findPack, type PackManifest } from '../../core/lexicon/manifest';
+  import { PACK_RELEASE_BASE_URL, isPackReleaseConfigured } from '../../core/lexicon/release';
+  import type { InstalledPack } from '../../core/lexicon/pack-store';
+  import { IndexedDbLexiconPackStore } from '../../adapters/lexicon/indexeddb-pack-store';
+  import {
     apiKeyDisplayValue,
     applyPreset,
     beginApiKeyEdit,
@@ -147,6 +158,18 @@
   let builtinHandle: BuiltinDownload | null = null;
   let builtinRequestId = 0;
 
+  // ---------------------------------------------------- offline dictionaries (Phase 4)
+  const packStore = new IndexedDbLexiconPackStore();
+  let packManifest = $state<PackManifest | null>(null);
+  let packManifestError = $state<string | null>(null);
+  let packInstalled = $state<InstalledPack | null>(null);
+  let packChecking = $state(false);
+  let packAction = $state<'download' | 'install' | 'remove' | null>(null);
+  let packProgress = $state<PackDownloadProgress | null>(null);
+  let packError = $state<string | null>(null);
+  let packFileInput = $state<HTMLInputElement | null>(null);
+  let packController: AbortController | null = null;
+
   const MODIFIER_LABELS: Record<SelectionModifierKey, string> = {
     Alt: 'Alt / Option',
     Shift: 'Shift',
@@ -185,9 +208,7 @@
   );
 
   function languageLabel(code: string): string {
-    return (
-      LANGUAGE_OPTIONS.find((language) => language.code === code)?.label ?? code.toUpperCase()
-    );
+    return LANGUAGE_OPTIONS.find((language) => language.code === code)?.label ?? code.toUpperCase();
   }
 
   const builtinPair = $derived(
@@ -244,6 +265,211 @@
     void refreshBuiltinStatus(profile?.targetLang ?? '', profile?.nativeLang ?? '', enabled);
   });
 
+  // ---------------------------------------------------- offline dictionaries (Phase 4)
+
+  const packPair = $derived(
+    activeProfile ? `${activeProfile.targetLang}-${activeProfile.nativeLang}` : '',
+  );
+  const packEntry = $derived(
+    packPair.length > 0 && packManifest ? (findPack(packManifest, packPair) ?? null) : null,
+  );
+  const packStatusLabel = $derived.by(() => {
+    if (packAction === 'download') return 'downloading';
+    if (packAction === 'install') return 'installing';
+    if (packAction === 'remove') return 'removing';
+    if (packPair.length === 0) return 'no profile';
+    if (packInstalled) return 'installed';
+    if (packChecking) return 'checking';
+    if (packManifestError) return 'catalogue unavailable';
+    if (packEntry) return 'not installed';
+    return 'no pack';
+  });
+  const packTone = $derived.by(() => {
+    if (packAction || packChecking) return 'warn';
+    if (packInstalled) return 'ok';
+    if (packManifestError) return 'err';
+    return '';
+  });
+  const packPercent = $derived(
+    packProgress?.fraction != null ? Math.round(packProgress.fraction * 100) : null,
+  );
+  const packUpdateAvailable = $derived(
+    Boolean(packInstalled && packEntry && packEntry.version !== packInstalled.version),
+  );
+
+  let lastPackPair = '';
+  $effect(() => {
+    const pair = packPair;
+    if (pair === lastPackPair) {
+      return;
+    }
+    lastPackPair = pair;
+    void refreshPackState();
+  });
+
+  async function refreshPackState(): Promise<void> {
+    const pair = packPair;
+    if (pair.length === 0) {
+      packManifest = null;
+      packManifestError = null;
+      packInstalled = null;
+      return;
+    }
+    try {
+      packInstalled = await packStore.get(pair);
+    } catch {
+      packInstalled = null;
+    }
+    if (!isPackReleaseConfigured()) {
+      packManifest = null;
+      packManifestError =
+        'Pack downloads are not configured in this build. Install a pack file instead.';
+      return;
+    }
+    packChecking = true;
+    try {
+      const manifest = await fetchPackManifest(PACK_RELEASE_BASE_URL);
+      if (packPair === pair) {
+        packManifest = manifest;
+        packManifestError = null;
+      }
+    } catch (cause) {
+      if (packPair === pair) {
+        packManifest = null;
+        packManifestError = packErrorMessage(cause);
+      }
+    } finally {
+      packChecking = false;
+    }
+  }
+
+  async function ensurePackPermission(): Promise<string | null> {
+    const origin = 'https://github.com/*';
+    try {
+      if (await extensionApi().permissions.contains({ origins: [origin] })) {
+        return null;
+      }
+    } catch {
+      /* fall through to the request */
+    }
+    try {
+      const granted = await extensionApi().permissions.request({ origins: [origin] });
+      return granted ? null : 'Wordhord needs permission for github.com to download packs';
+    } catch {
+      return 'Chrome refused the permission request';
+    }
+  }
+
+  async function installPack(): Promise<void> {
+    const entry = packEntry;
+    const pair = packPair;
+    if (!entry || pair.length === 0 || packAction) {
+      return;
+    }
+    const permissionError = await ensurePackPermission();
+    if (permissionError) {
+      packError = permissionError;
+      toast(permissionError, 'err');
+      return;
+    }
+
+    packAction = 'download';
+    packError = null;
+    packProgress = { loaded: 0, total: entry.bytes, fraction: 0 };
+    packController = new AbortController();
+    try {
+      const installed = await downloadPack({
+        entry,
+        baseUrl: PACK_RELEASE_BASE_URL,
+        store: packStore,
+        signal: packController.signal,
+        onProgress: (progress) => {
+          packProgress = progress;
+        },
+      });
+      if (packPair === pair) {
+        packInstalled = installed;
+      }
+      toast(`Installed the ${pair.toUpperCase()} offline dictionary`);
+    } catch (cause) {
+      if (cause instanceof PackError && cause.code === 'cancelled') {
+        toast('Download cancelled');
+      } else {
+        const message = packErrorMessage(cause);
+        packError = message;
+        toast(message, 'err');
+      }
+    } finally {
+      packAction = null;
+      packController = null;
+      packProgress = null;
+    }
+  }
+
+  function cancelPackDownload(): void {
+    packController?.abort();
+  }
+
+  async function removePack(): Promise<void> {
+    const pair = packPair;
+    if (pair.length === 0 || packAction) {
+      return;
+    }
+    packAction = 'remove';
+    packError = null;
+    try {
+      await packStore.remove(pair);
+      if (packPair === pair) {
+        packInstalled = null;
+      }
+      toast('Offline dictionary removed');
+    } catch (cause) {
+      const message = packErrorMessage(cause);
+      packError = message;
+      toast(message, 'err');
+    } finally {
+      packAction = null;
+    }
+  }
+
+  function triggerPackFilePick(): void {
+    packFileInput?.click();
+  }
+
+  async function installPackFromFileInput(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    const pair = packPair;
+    if (!file || pair.length === 0 || packAction) {
+      return;
+    }
+    packAction = 'install';
+    packError = null;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const installed = await installPackFromBytes({
+        bytes,
+        store: packStore,
+        expectedPair: pair,
+      });
+      if (packPair === pair) {
+        packInstalled = installed;
+      }
+      toast(`Installed ${file.name}`);
+    } catch (cause) {
+      const message = packErrorMessage(cause);
+      packError = message;
+      toast(message, 'err');
+    } finally {
+      packAction = null;
+    }
+  }
+
+  function packErrorMessage(cause: unknown): string {
+    return cause instanceof Error ? cause.message : 'Something went wrong.';
+  }
+
   async function refreshBuiltinStatus(
     sourceLang: string,
     targetLang: string,
@@ -253,11 +479,17 @@
     builtinChecking = false;
     builtinError = null;
     if (!enabled) {
-      builtinStatus = { state: 'unavailable', reason: 'Browser built-in translation is turned off.' };
+      builtinStatus = {
+        state: 'unavailable',
+        reason: 'Browser built-in translation is turned off.',
+      };
       return;
     }
     if (sourceLang.length === 0 || targetLang.length === 0) {
-      builtinStatus = { state: 'unavailable', reason: 'Add a language profile to check this pair.' };
+      builtinStatus = {
+        state: 'unavailable',
+        reason: 'Add a language profile to check this pair.',
+      };
       return;
     }
     builtinChecking = true;
@@ -277,13 +509,9 @@
     builtinError = null;
     builtinDownloading = true;
     builtinProgress = { loaded: 0, total: 0, fraction: null };
-    const handle = prepareBuiltinTranslator(
-      profile.targetLang,
-      profile.nativeLang,
-      (progress) => {
-        builtinProgress = progress;
-      },
-    );
+    const handle = prepareBuiltinTranslator(profile.targetLang, profile.nativeLang, (progress) => {
+      builtinProgress = progress;
+    });
     builtinHandle = handle;
     try {
       const instance = await handle.result;
@@ -775,8 +1003,8 @@
     const summary: AnkiSyncSummary = response.value;
     setStatus(
       'anki',
-      `Synced: ${summary.pulled} pulled, ${summary.pushed} pushed, ${summary.updated} updated,`
-        + ` ${summary.conflicts} conflicts, ${summary.orphans} orphaned`,
+      `Synced: ${summary.pulled} pulled, ${summary.pushed} pushed, ${summary.updated} updated,` +
+        ` ${summary.conflicts} conflicts, ${summary.orphans} orphaned`,
     );
   }
 
@@ -924,7 +1152,10 @@
 
       <main class="min-w-0">
         <!-- ================================================== Profiles -->
-        <section class="panel" class:active={panel === 'profiles'} aria-label="Profiles"
+        <section
+          class="panel"
+          class:active={panel === 'profiles'}
+          aria-label="Profiles"
           data-panel="profiles"
         >
           <div class="section-head">
@@ -940,10 +1171,7 @@
             </div>
           {:else}
             {#each profiles as profile (profile.id)}
-              <div
-                class="profile-row"
-                class:active={profile.active}
-              >
+              <div class="profile-row" class:active={profile.active}>
                 <span class="flag">{profile.targetLang.slice(0, 2).toUpperCase()}</span>
                 <div class="meta">
                   <p class="langs">
@@ -1032,8 +1260,8 @@
 
             {#if !settings.builtinTranslatorEnabled}
               <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
-                The browser built-in translator is turned off. Turn it on above to install a
-                model, or keep using a BYOK provider.
+                The browser built-in translator is turned off. Turn it on above to install a model,
+                or keep using a BYOK provider.
               </p>
             {:else if builtinChecking}
               <p class="mt-1 text-[12.5px] text-[var(--fg-muted)]">
@@ -1046,9 +1274,8 @@
               </p>
             {:else if builtinStatus.state === 'downloadable'}
               <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
-                Chrome will download the {builtinPair} model from Google, usually tens of MB. The
-                download is managed by Chrome and can be removed later. Translation runs on your
-                device.
+                Chrome will download the {builtinPair} model from Google, usually tens of MB. The download
+                is managed by Chrome and can be removed later. Translation runs on your device.
               </p>
               {#if !builtinDownloading}
                 <div class="mt-3 flex flex-wrap items-center gap-2">
@@ -1060,12 +1287,12 @@
               {/if}
             {:else if builtinStatus.state === 'downloading'}
               <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
-                Chrome is already downloading the {builtinPair} model. This card updates when it
-                finishes.
+                Chrome is already downloading the {builtinPair} model. This card updates when it finishes.
               </p>
             {:else if builtinStatus.state === 'unsupported'}
               <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
-                {builtinStatus.reason ?? 'This browser does not expose the built-in Translator API.'}
+                {builtinStatus.reason ??
+                  'This browser does not expose the built-in Translator API.'}
                 Use a BYOK provider, or the offline dictionary packs in development.
               </p>
               <div class="mt-3">
@@ -1131,7 +1358,9 @@
                 {:else}
                   <div class="sm:col-span-2">
                     <p class="field-label">Endpoint</p>
-                    <p class="mono truncate rounded-lg bg-[var(--glass-inset)] px-3 py-2 text-[12px]">
+                    <p
+                      class="mono truncate rounded-lg bg-[var(--glass-inset)] px-3 py-2 text-[12px]"
+                    >
                       {byokBaseUrl}
                     </p>
                   </div>
@@ -1209,17 +1438,17 @@
               </div>
 
               <div class="mt-4 flex flex-wrap items-center gap-2">
-                <HairlineButton variant="primary" onclick={saveByok}>Save provider
-                </HairlineButton>
+                <HairlineButton variant="primary" onclick={saveByok}>Save provider</HairlineButton>
                 <HairlineButton disabled={busy.byok === true} onclick={testByok}>
                   Test connection
                 </HairlineButton>
                 {#if testPill}
-                  <span class="pill {testPill.tone === 'warn'
-                    ? 'warn'
-                    : testPill.tone === 'err'
-                      ? 'err'
-                      : 'ok'} mono"
+                  <span
+                    class="pill {testPill.tone === 'warn'
+                      ? 'warn'
+                      : testPill.tone === 'err'
+                        ? 'err'
+                        : 'ok'} mono"
                   >
                     <span class="dot"></span>{testPill.label}
                   </span>
@@ -1248,10 +1477,10 @@
                   )}
               />
               <p class="text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
-                Hold this key while selecting text to keep the whole phrase as one token,
-                saved with part of speech <span class="mono">phrase</span>. Without the
-                key, selecting a single word still snaps to the longest saved phrase around
-                it, and a plain click looks the word up in place.
+                Hold this key while selecting text to keep the whole phrase as one token, saved with
+                part of speech <span class="mono">phrase</span>. Without the key, selecting a single
+                word still snaps to the longest saved phrase around it, and a plain click looks the
+                word up in place.
               </p>
             </div>
           </div>
@@ -1262,40 +1491,156 @@
               <span class="hint">the fallback chain, first answer wins</span>
             </div>
             <div class="kv">
-              <span class="k"><span class="mono mr-2 text-[var(--fg-faint)]">1</span>BYOK provider
+              <span class="k">
+                <span class="mono mr-2 text-[var(--fg-faint)]">1</span>BYOK provider
               </span>
               <span class="v mono">
                 {savedByok ? `${savedByok.label} · ${savedByok.model}` : 'not configured'}
               </span>
             </div>
             <div class="kv">
-              <span class="k"><span class="mono mr-2 text-[var(--fg-faint)]">2</span>
-                Browser built-in</span>
-              <span class="v mono">{settings.builtinTranslatorEnabled ? builtinStateLabel : 'off'}
+              <span class="k">
+                <span class="mono mr-2 text-[var(--fg-faint)]">2</span>
+                Browser built-in
+              </span>
+              <span class="v mono">
+                {settings.builtinTranslatorEnabled ? builtinStateLabel : 'off'}
               </span>
             </div>
             <div class="kv">
-              <span class="k"><span class="mono mr-2 text-[var(--fg-faint)]">3</span>
-                Offline dictionary</span>
-              <span class="v mono text-[var(--fg-faint)]">Phase 4 · in development</span>
+              <span class="k">
+                <span class="mono mr-2 text-[var(--fg-faint)]">3</span>
+                Offline dictionary
+              </span>
+              <span class="v mono">{packStatusLabel}</span>
             </div>
             <div class="kv">
-              <span class="k"><span class="mono mr-2 text-[var(--fg-faint)]">4</span>
-                Open in Google Translate</span>
+              <span class="k">
+                <span class="mono mr-2 text-[var(--fg-faint)]">4</span>
+                Open in Google Translate
+              </span>
               <span class="v mono">always offered</span>
             </div>
           </div>
 
           <div class="card pad mt-4" id="offline-dictionary">
             <div class="section-head">
-              <h2 class="text-[14px]">Offline dictionary</h2>
-              <span class="hint">Phase 4 · in development</span>
+              <h2 class="text-[14px]">Discovery data</h2>
+              <span class="pill mono {packTone}">
+                <span class="dot"></span>{packStatusLabel}
+              </span>
             </div>
             <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
-              Per-language Wiktionary packs — senses, parts of speech and example sentences — will
-              be downloadable here, so lookups work with zero network and no key. The first pack is
-              Spanish → English; French, German and Russian follow.
+              Wiktionary packs add senses, parts of speech and examples to the lookup fallback
+              chain. They install once per browser and work offline; the first pack is Spanish →
+              English, with French, German and Russian to follow.
             </p>
+
+            {#if packPair.length === 0}
+              <p class="mt-3 text-[12.5px] text-[var(--fg-muted)]">
+                Add a language profile to choose a pack.
+              </p>
+            {:else}
+              <div class="mt-3 flex flex-wrap items-center gap-2">
+                <span class="pill mono">{packPair.toUpperCase()}</span>
+                {#if packEntry}
+                  <span class="pill mono">{formatBytes(packEntry.bytes)}</span>
+                  <span class="pill mono">{packEntry.lemmaCount.toLocaleString()} lemmas</span>
+                  <span class="pill mono">v{packEntry.version}</span>
+                {/if}
+                {#if packInstalled}
+                  <span class="pill mono ok">installed {formatBytes(packInstalled.bytes)}</span>
+                {/if}
+              </div>
+
+              {#if packChecking}
+                <p class="mt-3 text-[12.5px] text-[var(--fg-muted)]">
+                  Checking the pack catalogue…
+                </p>
+              {:else if packManifestError}
+                <p class="mt-3 text-[12.5px] text-[var(--fg-muted)]">{packManifestError}</p>
+              {:else if !packEntry}
+                <p class="mt-3 text-[12.5px] text-[var(--fg-muted)]">
+                  No {packPair.toUpperCase()} pack is published yet.
+                </p>
+              {:else}
+                <p class="mt-3 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
+                  {#if packInstalled}
+                    Lookups prefer this pack before the network.
+                    {#if packUpdateAvailable}An update is available.{/if}
+                  {:else}
+                    Download the {packPair.toUpperCase()} pack to make lookups work with zero network
+                    and no key.
+                  {/if}
+                </p>
+              {/if}
+
+              {#if packError}
+                <p class="pill err mt-3" role="alert"><span class="dot"></span>{packError}</p>
+              {/if}
+
+              {#if packAction}
+                <div class="mt-3">
+                  <div class="flex items-center justify-between gap-2 text-[11.5px]">
+                    <span class="text-[var(--fg-muted)]">
+                      {packAction === 'download'
+                        ? 'Downloading'
+                        : packAction === 'install'
+                          ? 'Installing'
+                          : 'Removing'}…
+                    </span>
+                    {#if packProgress}
+                      <span class="mono text-[var(--fg-faint)]">
+                        {formatBytes(packProgress.loaded)}{packProgress.total > 0
+                          ? ` of ${formatBytes(packProgress.total)}`
+                          : ''}{packPercent != null ? ` · ${packPercent}%` : ''}
+                      </span>
+                    {/if}
+                  </div>
+                  {#if packAction === 'download'}
+                    <div
+                      class="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--glass-inset)]"
+                    >
+                      <div
+                        class="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300"
+                        style={`width: ${packPercent ?? 0}%`}
+                      ></div>
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+
+              <div class="mt-4 flex flex-wrap gap-2">
+                {#if packAction === 'download'}
+                  <HairlineButton variant="ghost" onclick={cancelPackDownload}>
+                    Cancel
+                  </HairlineButton>
+                {:else if packEntry && !packAction}
+                  <HairlineButton variant="primary" onclick={installPack}>
+                    {packInstalled ? 'Update pack' : 'Install pack'}
+                  </HairlineButton>
+                {/if}
+                {#if packInstalled && !packAction}
+                  <HairlineButton variant="ghost" onclick={removePack}>Remove</HairlineButton>
+                {/if}
+                {#if !packAction}
+                  <HairlineButton variant="ghost" onclick={triggerPackFilePick}>
+                    Install from file…
+                  </HairlineButton>
+                {/if}
+              </div>
+              <input
+                bind:this={packFileInput}
+                type="file"
+                accept=".gz,application/gzip"
+                class="hidden"
+                onchange={installPackFromFileInput}
+              />
+              <p class="mt-3 text-[11.5px] leading-relaxed text-[var(--fg-faint)]">
+                Packs are CC BY-SA 4.0 data from Wiktionary and Tatoeba; the source NOTICE ships
+                with each pack.
+              </p>
+            {/if}
           </div>
         </section>
 
@@ -1303,7 +1648,8 @@
         <section class="panel" class:active={panel === 'anki'} aria-label="Anki" data-panel="anki">
           <div class="section-head">
             <h2>Anki</h2>
-            <span class="hint">desktop Anki with AnkiConnect on
+            <span class="hint">
+              desktop Anki with AnkiConnect on
               <span class="mono">127.0.0.1:8765</span>
             </span>
           </div>
@@ -1327,19 +1673,11 @@
                   : 'Anki is unreachable from this browser'}
               </span>
               <span class="spacer"></span>
-              <HairlineButton
-                size="sm"
-                disabled={busy.anki === true}
-                onclick={testAnki}
-              >
+              <HairlineButton size="sm" disabled={busy.anki === true} onclick={testAnki}>
                 Re-test
               </HairlineButton>
               {#if anki.status === 'ok' && !anki.noteModelPresent}
-                <HairlineButton
-                  size="sm"
-                  disabled={busy.anki === true}
-                  onclick={createNoteModel}
-                >
+                <HairlineButton size="sm" disabled={busy.anki === true} onclick={createNoteModel}>
                   Create note type
                 </HairlineButton>
               {/if}
@@ -1370,9 +1708,11 @@
               </span>
             </div>
             <div class="kv">
-              <span class="k">Deck for {activeProfile
-                ? `${languageLabel(activeProfile.targetLang)}`
-                : 'this profile'}</span>
+              <span class="k">
+                Deck for {activeProfile
+                  ? `${languageLabel(activeProfile.targetLang)}`
+                  : 'this profile'}
+              </span>
               <span class="v flex items-center justify-end gap-2">
                 <input
                   class="input glass-focus w-44"
@@ -1438,8 +1778,8 @@
               Connection trouble?
             </summary>
             <p class="mt-2 text-[12px] text-[var(--fg-muted)]">
-              Anki desktop must be running, with AnkiConnect installed. If Anki is up but the
-              status says
+              Anki desktop must be running, with AnkiConnect installed. If Anki is up but the status
+              says
               <span class="mono">cors</span>, add this origin to AnkiConnect's
               <span class="mono">webCorsOriginList</span>
               and restart Anki.
@@ -1474,12 +1814,10 @@
           <div class="card pad">
             <p class="hl-preview">
               El informe era
-              <span
-                class="hl-saved"
-                style="background: {settings.highlight.savedColor};">sorprendente</span>, pero
-              <span
-                class="hl-due"
-                style="background: {settings.highlight.dueColor};">correr</span>
+              <span class="hl-saved" style="background: {settings.highlight.savedColor};">
+                sorprendente
+              </span>, pero
+              <span class="hl-due" style="background: {settings.highlight.dueColor};">correr</span>
               cada mañana sigue costando.
             </p>
             <p class="mt-2 text-[11px] text-[var(--fg-faint)]">
@@ -1548,12 +1886,16 @@
         </section>
 
         <!-- ================================================== Speech -->
-        <section class="panel" class:active={panel === 'speech'} aria-label="Speech"
+        <section
+          class="panel"
+          class:active={panel === 'speech'}
+          aria-label="Speech"
           data-panel="speech"
         >
           <div class="section-head">
             <h2>Speech</h2>
-            <span class="hint">built-in voices, or any OpenAI-compatible
+            <span class="hint">
+              built-in voices, or any OpenAI-compatible
               <span class="mono">/audio/speech</span> endpoint
             </span>
           </div>
@@ -1561,15 +1903,13 @@
         </section>
 
         <!-- ================================================== Data -->
-        <section class="panel" class:active={panel === 'data'} aria-label="Data"
-          data-panel="data"
-        >
+        <section class="panel" class:active={panel === 'data'} aria-label="Data" data-panel="data">
           <div class="card pad mx-auto mt-8 max-w-[460px] text-center">
             <h2 class="text-[16.5px] font-bold">Backup lives on the dashboard</h2>
             <p class="mt-2 text-[12.5px] leading-relaxed text-[var(--fg-muted)]">
               Export your collection as JSON or an Anki-ready
-              <span class="mono">.apkg</span>, import with a dry-run diff, review the danger
-              zone — all next to the collection it belongs to.
+              <span class="mono">.apkg</span>, import with a dry-run diff, review the danger zone —
+              all next to the collection it belongs to.
             </p>
             <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
               <span class="pill mono">JSON + .apkg</span>
@@ -1596,25 +1936,25 @@
       ? 'Edit language profile'
       : 'Add a language'}
   subtitle={modalMode === 'delete'
-    ? `Deleting ${editingProfileId
-      ? languageLabel(
-          profiles.find((profile) => profile.id === editingProfileId)?.targetLang ?? '',
-        )
-      : ''} is immediate.`
+    ? `Deleting ${
+        editingProfileId
+          ? languageLabel(
+              profiles.find((profile) => profile.id === editingProfileId)?.targetLang ?? '',
+            )
+          : ''
+      } is immediate.`
     : 'One language you are learning, your native language, and the Anki deck it syncs to.'}
   onclose={closeProfileModal}
 >
   {#if modalMode === 'delete'}
     <p class="text-[13px] text-[var(--fg-muted)]">
-      Cards already saved under this profile stay in your collection; this only removes the
-      profile configuration.
+      Cards already saved under this profile stay in your collection; this only removes the profile
+      configuration.
     </p>
     <div class="actions">
       <span class="spacer"></span>
-      <HairlineButton variant="ghost" onclick={() => (modalMode = 'form')}>Back
-      </HairlineButton>
-      <HairlineButton variant="danger" onclick={removeProfile}>Delete profile
-      </HairlineButton>
+      <HairlineButton variant="ghost" onclick={() => (modalMode = 'form')}>Back</HairlineButton>
+      <HairlineButton variant="danger" onclick={removeProfile}>Delete profile</HairlineButton>
     </div>
   {:else}
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1657,7 +1997,8 @@
     </div>
     <div class="actions">
       {#if editingProfileId}
-        <HairlineButton variant="danger" onclick={() => (modalMode = 'delete')}>Delete…
+        <HairlineButton variant="danger" onclick={() => (modalMode = 'delete')}>
+          Delete…
         </HairlineButton>
       {/if}
       <span class="spacer"></span>
