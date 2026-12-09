@@ -6,67 +6,78 @@ Write a clear handoff for the next agent.
 
 ## Summary
 
-Stage 1 was committed as `c00f59a` on `phase-4-builtin-honesty`, then work moved to
-`phase-4-lexicon-pipeline` and Stage 2 shipped the lexicon pack format, build pipeline and
-the full `es→en` pack.
+Phase 4 Stage 3 shipped the offline pack download path and the Settings "Discovery data"
+card. It is committed as `ccdcfd2` on `phase-4-offline-packs`, fast-forwarded into `main`,
+and the live `packs-v1` GitHub Release now serves `manifest.json` and `es-en.json.gz`.
 
-### Stage 1 (committed)
+### Stage 3 (committed)
 
-- AGPL-3.0-only: `LICENSE`, `package.json`, README and the full audit in `docs/LICENSES.md`.
-- Solution C in Settings: availability states, consent, real download progress/cancel, an
-  offline-dictionary anchor, and a typed refusal so a page lookup never silently downloads.
-- Groq "Could not reach Groq" was a transient drop: the live key then listed five models.
-  `listProviderModels` retries once after 500 ms inside the same 15 s deadline (BUG-010).
-- Verified before committing: 285 specs, both builds, `.cache/e2e.mjs` 44/44.
+- `src/core/lexicon/manifest.ts` (+ spec): schema-1 catalogue, pair/file/byte/SHA checks,
+  duplicate pairs, mirror URLs, `manifestUrl` / `packUrl` / `findPack`.
+- `src/core/lexicon/download.ts` (+ spec): `fetchPackManifest`, streaming `downloadPack`
+  with progress, 64 MB cap, SHA-256 and pack schema/pair verification, `inspectPack`,
+  `installPackFromBytes`, `PackError` codes (`network/http/integrity/schema/quota/
+  cancelled/storage/manifest/file`) and quota-aware messages.
+- `src/core/lexicon/pack-store.ts` + `src/adapters/lexicon/indexeddb-pack-store.ts`
+  (+ spec): dedicated `wordhord-lexicon` DB, `packs` pointer store and `blobs` store keyed
+  `pair@version` with `byPair`, one transaction flips the pointer and deletes the old blob.
+- `src/core/lexicon/release.ts`: points at
+  `https://github.com/khizardevelops/wordhord/releases/download/packs-v1`; `OWNER`
+  placeholder guard retained for forks.
+- `src/entrypoints/options/Options.svelte`: Discovery data card replaces the Phase 4
+  placeholder; install/update, progress/cancel, remove, install-from-file, error/status
+  states, catalogue metadata and update detection. Uses `formatBytes`, `HairlineButton`,
+  `toast` and `ensurePackPermission`.
+- `scripts/build-lexicon.ts`: upserts `packs/manifest.json`; regenerating the pack produced
+  the same 647,090 B gzip and SHA-256 `f2e2…0e8b`.
+- `wxt.config.ts`: adds `https://github.com/*`, `objects.githubusercontent.com` and
+  `release-assets.githubusercontent.com` to `host_permissions`.
+- `README.md` / `packs/README.md`: document the release catalogue and the Stage 3 status.
+- `ExtensionSettings.lexicon.preferOffline` defaults true, and the dashboard export's
+  `emptySettings()` now includes it.
 
-### Stage 2 — pack pipeline (this branch)
+### Release
 
-- `src/core/lexicon/pack.ts` (+ `pack.spec.ts`): schema 1, NFC-lowercased keys, POS/sense
-  groups, deduped English glosses in source order, Spanish examples only where the source
-  attaches them to a translated sense, deterministic finalize/serialize.
-- `scripts/build-lexicon.ts` (+ `bun run build:lexicon`): streams Kaikki JSONL (`.gz` or
-  plain), filters `lang_code` equal to the first half of `--pair`, emits gzip -9, a
-  `.meta.json` manifest, `NOTICE`, source/pack SHA-256s and counts. Flags: `--input`,
-  `--pair`, `--out`, `--meta`, `--notice`, `--built`, `--retrieved`, `--source-name`,
-  `--source-url`, `--limit`, `--raw`.
-- `packs/es-en.json.gz`: 647,090 B gzip (4,251,477 B JSON), 22,813 headwords / 22,692
-  lowercased lemmas / 27,651 senses / 33,825 glosses / 4,667 examples; pack sha256
-  `f2e2d950e19c65e8d0c5b1ece1af10139de0f1b29e441e6580475cb2bde70e8b`; source sha256
-  `0a7a02456ecf34dd3419e0d5adf4f18da5531487dde31829d126afe86eade861`.
-- `packs/es-en.meta.json`, `packs/NOTICE`, `packs/README.md`, and a "Shipped packs" section
-  in `docs/LICENSES.md`.
+- Created `packs-v1` at
+  https://github.com/khizardevelops/wordhord/releases/tag/packs-v1 with `manifest.json`,
+  `es-en.json.gz`, `es-en.meta.json` and `NOTICE`.
+- The `es-en` asset downloads as 647,090 B and matches the catalogue SHA-256.
+- `packs-v1` is a data tag; it targets the Stage 3 branch commit.
 
 ## Verified
 
 - `bun run typecheck` clean.
 - `bun run lint` clean.
-- `bun run test`: 32 files / **292 specs** (7 new for the pack builder).
-- `bun run build:chrome` and `bun run build:firefox`: both green, 1.61 MB total.
-- Pack round-trip: gzip loads, counts recomputed from `lemmas`, keys sorted and lowercase,
-  `gato`/`banco`/`tener`/multi-word samples inspected, no empty gloss groups.
-- Cross-check against the 2.02 MB research sample: the shipped pack is the stricter Spanish
-  set. The memo's 22,818 included five non-Spanish (`gl`, `arn`, `mul`) headwords and one
-  mojibake key; the pack filters `lang_code === 'es'`.
+- `bun run test`: 35 files / **339 specs** (47 new for manifest, download and store).
+- `bun run build:chrome` and `bun run build:firefox`: both green, 1.62 MB.
+- Real release test with Bun: `fetchPackManifest` parsed the public catalogue,
+  `downloadPack` fetched 647,090 B, progress ended at 100%, SHA-256 matched and the memory
+  store held the gzip.
+- `curl` of the release manifest and pack both succeed; `sha256sum` matches
+  `f2e2d950e19c65e8d0c5b1ece1af10139de0f1b29e441e6580475cb2bde70e8b`.
 
 ## Notes / gotchas
 
-- The build is reproducible for a fixed input and `--built`; rebuilding changes the gzip
-  hash, so update `docs/LICENSES.md` and the release manifest together.
-- `packs/` is committed; the raw 4.25 MB JSON is not (use `--raw` locally). `.cache/lexicon/`
-  holds the 103 MB source extract and is gitignored.
-- Deinflection is the Stage 4 runtime tier, not Stage 2; the Yomitan tables still need
-  adapting then.
-- Chrome 158 disabled the unpacked dev extension when developer mode was off after an HMR
-  rebuild. Re-open `chrome://extensions`, enable Developer mode, and the card re-enables.
-- `.cache/e2e.mjs` is gitignored; it was 44/44 before the Stage 2 script/pack changes, which
-  do not touch the extension runtime.
+- The options page now performs the pack network I/O and owns `wordhord-lexicon`; the
+  background still owns the vocabulary Dexie DB and provider/Anki I/O. This is the one
+  deliberate exception to the old "background only" invariant, recorded in
+  `memory/decisions.md`.
+- `host_permissions` are fixed for GitHub; a fork must change both `release.ts` and
+  `wxt.config.ts`.
+- `manifest.json` is committed at `packs/manifest.json`; release builds must upload it with
+  the pack. Rebuild with `--built` and the hash together.
+- The card has not been clicked through in a real Chrome/Firefox yet: permission prompt,
+  cancel, quota failure and file install are still manual checks.
+- Stage 4 (offline lookup tier, Yomitan-adapted deinflection, preference UI wiring) is the
+  next code step. `lexicon.preferOffline` exists but the translation pipeline does not read
+  it yet.
+- The repository is public; commit metadata exposes `khizardevelops@gmail.com`.
+- `.agents/handoff` is public internal memory; do not put secrets there.
 
 ## Next Steps
 
-1. Commit Stage 2, branch `phase-4-offline-packs`, and implement Stage 3: GitHub Releases
-   manifest, IndexedDB blob + pointer, SHA-256 verification, quota/corruption/offline-install
-   handling, and the Settings "Discovery data" card.
-2. Human acceptance items in `tasks.md` (visual Chrome/Firefox, real Anki, live Anki) are
-   still open; live Groq was verified.
-3. Stage 4 adds the offline lookup tier, Yomitan-adapted deinflection and the preference
-   switch. Do not start Bergamot (Option A) without the §6.4 trigger.
+1. Stage 4: add the offline lookup adapter, use the installed pack before BYOK when
+   `preferOffline` is true, add deinflection, and expose the preference in Settings.
+2. Manual browser acceptance for Discovery data and the existing Phase 1–3 checks in
+   `tasks.md`.
+3. Keep `packs-v1` and `manifest.json` in sync on every pack rebuild; bump `--built`.

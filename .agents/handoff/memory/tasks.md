@@ -6,13 +6,14 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Now
 
-1. Stage 3 — download manager on `phase-4-offline-packs`: pack manifest + GitHub Releases
-   URLs, IndexedDB storage (gzip blob + pointer), SHA-256 verification, quota/corruption
-   handling, the Settings "Discovery data" card (download/progress/cancel/remove/update),
-   and offline install from a file.
-2. Human visual acceptance in real Chrome/Firefox: theme toggle persistence, popup and
-   in-page popover in both themes, Settings panels at narrow widths, and the phrase
-   selection modifier with a real mouse/trackpad.
+1. Stage 4 — offline lookup on `phase-4-offline-packs`: wire the installed pack into the
+   translation fallback ahead of BYOK when `lexicon.preferOffline` is on, add the
+   Yomitan-adapted deinflection tier, and expose the preference in Settings. Keep the
+   network/provider path intact when no pack is installed.
+2. Human acceptance in real Chrome/Firefox: install/update/cancel/remove the `es-en` pack
+   from Discovery data, confirm the permission prompt and IndexedDB row, then check
+   theme toggle persistence, popup and in-page popover in both themes, Settings panels at
+   narrow widths, and the phrase selection modifier with a real mouse/trackpad.
 3. Real-Anki acceptance for Phase 3: import
    `.cache/dash-profile/exported.apkg` (produced by `node .cache/e2e-dashboard.mjs`) into a
    real Anki, confirm 2 cards land in `LanguageImmersion::es`, grade one, then re-export and
@@ -31,6 +32,14 @@ Track current actionable work. Keep this scoped and ordered.
 
 ## Done
 
+- Phase 4 Stage 3 on `phase-4-offline-packs` (`ccdcfd2`): schema-1 catalogue parser, live
+  `packs-v1` release URL, streaming download with length/SHA-256/schema checks and typed
+  network/http/integrity/schema/quota/cancelled/storage/manifest/file errors, dedicated
+  `wordhord-lexicon` IndexedDB with versioned blob + atomic pointer, Discovery data card
+  (install/update/cancel/remove/install-from-file/progress), manifest generation in
+  `build:lexicon`, GitHub host permissions, 47 new specs (35 files / 339 total), both
+  builds, and an end-to-end fetch of the real release asset. The public release is
+  https://github.com/khizardevelops/wordhord/releases/tag/packs-v1.
 - Phase 4 Stage 2 on `phase-4-lexicon-pipeline`: `src/core/lexicon/pack.ts` (schema 1,
   NFC-lowercased keys, POS/sense groups, examples) + specs, `scripts/build-lexicon.ts`
   (streaming Kaikki JSONL, gzip -9, SHA-256, manifest, NOTICE), and `packs/es-en.json.gz`

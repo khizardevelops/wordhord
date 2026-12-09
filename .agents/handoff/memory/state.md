@@ -10,12 +10,14 @@ Work sits on stacked local branches: `ui-glass-foundation` ("Glass on Solid" red
 committed as `9f2a95a`), `phase-3-sync-checks` (docs + stateful sync harness, `67af150`),
 `fix/model-picker` (real model `<select>`s, `3d67045`), `feat/multiword-selection`
 (phrase selection + settings modifier), `phase-4-builtin-honesty` (Phase 4 Stage 1,
-Solution C, committed `c00f59a`) and `phase-4-lexicon-pipeline` (Phase 4 Stage 2, the
-pack pipeline and the first `es→en` pack). Pushed to the private
-`khizardevelops/wordhord` repository. The project license is now **AGPL-3.0-only**
+Solution C, committed `c00f59a`), `phase-4-lexicon-pipeline` (Phase 4 Stage 2, committed
+`4fb4cd2`) and `phase-4-offline-packs` (Phase 4 Stage 3, committed `ccdcfd2`; `main` is
+fast-forwarded to it). All branches are pushed to the now-public
+`khizardevelops/wordhord` repository, and the `packs-v1` GitHub Release carries the live
+pack catalogue and `es-en` asset. The project license is **AGPL-3.0-only**
 (`LICENSE`, `package.json`, `README.md`, `docs/LICENSES.md`). The content-script popover gets
 its tokens from a `.wh-theme` wrapper inside its Shadow DOM, because `:root`/`html`
-selectors cannot match there. Current verification is 292 Vitest specs (32 files), both
+selectors cannot match there. Current verification is 339 Vitest specs (35 files), both
 builds, a 44-check Phase 1 harness, a 35-check dashboard harness and a 13-check sync
 harness.
 
@@ -26,12 +28,22 @@ glosses and 4,667 Spanish examples. It is built reproducibly by
 pack SHA-256s pinned in `packs/es-en.meta.json` and `packs/NOTICE`. Packs are data under
 CC BY-SA 4.0; the code is AGPL-3.0-only.
 
+Stage 3 ships the download path: `src/core/lexicon/manifest.ts` parses the schema-1
+catalogue, `download.ts` streams the gzip while checking length, SHA-256 and pack schema
+and maps cancel/quota/storage failures, `pack-store.ts` defines the port and
+`adapters/lexicon/indexeddb-pack-store.ts` keeps versioned blobs in the dedicated
+`wordhord-lexicon` database with an atomic pointer flip. Settings → Translation shows the
+"Discovery data" card (install/update/cancel/remove/install-from-file, progress, errors).
+`release.ts` targets the live `packs-v1` release and `wxt.config.ts` grants the GitHub
+asset hosts. The published asset was fetched end to end: 647,090 B with the catalogue's
+`f2e2…0e8b` SHA-256.
+
 Phase 1 (Chrome MV3 MVP) is implemented and verified on `phase-1-mvp`; Phase 2 (dashboard,
 TTS, stats, data tools) on `phase-2-dashboard`; Phase 3 Part A (two-way Anki sync) merged
 into `main` as `5789bc1`. Phase 3 Part B (`.apkg` export) is implemented on
 `phase-3-apkg` (commit `b2dca8a`) and Phase 3 Part C (Firefox parity) on `phase-3-firefox`.
-The tree typechecks, lints, passes 256 Vitest tests and builds for both browsers. The Phase 1 browser harness (35 checks) and the dashboard harness
-(31 checks, now including a `.apkg` round trip) pass. Dev mode is one command
+The tree typechecks, lints, passes 339 Vitest tests and builds for both browsers. The Phase 1 browser harness (44 checks) and the dashboard harness
+(35 checks, now including a `.apkg` round trip) pass. Dev mode is one command
 (`bun run dev`) and hot-reloads. Visual judgement (popover placement, wave animation,
 options/sync UI), a real AnkiConnect, real BYOK keys, an Anki import of the exported
 package and speech with installed voices remain unverified.
@@ -109,7 +121,8 @@ package and speech with installed voices remain unverified.
   `SpeechSynthesisTts` is a marker provider (the page owns the engine) and
   `ByokOpenAiTts` posts to `/audio/speech` (404 → `tts-unsupported`).
 - **Manifest**: permissions `storage`, `activeTab`, `alarms`; `host_permissions`
-  `http://127.0.0.1:8765/*`; `optional_host_permissions` `https://*/*`; content script
+  `http://127.0.0.1:8765/*` plus the GitHub release/asset hosts; `optional_host_permissions`
+  `https://*/*`; content script
   `all_frames: true`, `run_at: document_idle`. No `offscreen`. The extension CSP adds
   `'wasm-unsafe-eval'` so the dashboard's on-demand `.apkg` export can start sql.js.
 - **Two build targets**: `bun run build:chrome` (alias `build`) and `bun run build:firefox`
@@ -140,6 +153,18 @@ package and speech with installed voices remain unverified.
   missing/unsupported API links to the offline dictionary section. `ChromeBuiltinTranslator`
   now refuses `downloadable` and `downloading` with a typed error, so a page lookup never
   silently starts a model download. 16 new specs; the browser harness is 44/44.
+- **Offline pack download (Stage 3)**: `manifest.ts` validates the catalogue (schema, pair,
+  safe file name, byte count, SHA-256, absolute mirror URLs); `download.ts` fetches the
+  manifest and pack with a 64 MB ceiling, streams progress, enforces length + SHA-256 +
+  pack schema/pair, and classifies failures as `network/http/integrity/schema/quota/
+  cancelled/storage/manifest/file`; `installPackFromBytes` covers local files. The
+  `LexiconPackStore` port is implemented by `IndexedDbLexiconPackStore` (database
+  `wordhord-lexicon`, `packs` pointer + `blobs` by `pair`, index `byPair`), writing the
+  versioned blob and pointer in one transaction and deleting the previous version. Settings
+  → Translation → Discovery data shows pack metadata, update availability, progress,
+  cancel, remove and file install. `build:lexicon` now upserts `packs/manifest.json`.
+  `wxt.config.ts` adds `https://github.com/*`, `objects.githubusercontent.com` and
+  `release-assets.githubusercontent.com` to `host_permissions`.
 
 ## Phrase selection (`feat/multiword-selection`)
 
@@ -176,7 +201,11 @@ package and speech with installed voices remain unverified.
 - The settings UX has no browser-level check of its own: "Load models" against a real
   provider, the Groq model list for the user's account, deck suggestions from a live Anki
   and the narrow/wide layouts are verified only by the options page loading without errors.
-- `docs/BROWSER_DIFFERENCES.md` and `docs/LICENSES.md` do not exist yet (Phases 3 C and 4).
+- The pack download path was verified with Bun against the real `packs-v1` release, but the
+  Settings card has not been clicked through in Chrome or Firefox: install/update/cancel,
+  the permission prompt, quota failure and file install still need a real-browser check.
+- Offline pack lookup is not wired into translation yet; the card only installs the data.
+  Stage 4 adds the lookup tier, deinflection and the `preferOffline` switch.
 - The `.apkg` carries cards and their schedule, not the review log: Anki derives intervals
   from the card rows on import, so per-review history stays in Wordhord's JSON export.
 
@@ -184,7 +213,9 @@ package and speech with installed voices remain unverified.
 
 - `src/core/**` never imports `chrome`, `wxt`, `dexie`, `svelte`, `adapters/*` or
   `entrypoints/*`; `src/core/architecture.spec.ts` enforces this.
-- Only the background writes IndexedDB and only the background performs network I/O.
+- Only the background writes the vocabulary Dexie database and performs provider/Anki
+  network I/O. The options page owns the separate `wordhord-lexicon` pack database and
+  fetches only the public `packs-v1` catalogue/assets.
 - Background-only BYOK keys live in `chrome.storage.local`; never `storage.sync`.
 - Page rendering never mutates host DOM: highlights are `CSS.highlights` ranges only.
 - Card identity uniqueness is enforced by the database, not by callers.

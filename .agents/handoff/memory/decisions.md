@@ -34,6 +34,23 @@ Record settled decisions and the reasoning behind them.
   non-Spanish entries (`gl`, `arn`, `mul`) and one mojibake key; the shipped pack is
   22,813 Spanish headwords / 22,692 lowercased lemmas. Packs are data under CC BY-SA 4.0,
   hosted on GitHub Releases, never bundled in the extension zip.
+- **Stage 3 pack I/O lives in the options page.** Pack downloads are explicit user actions
+  and can be tens of MB, so the options page fetches the public `packs-v1` catalogue and
+  asset directly instead of routing the bytes through the background/service worker. Pack
+  blobs live in a separate `wordhord-lexicon` IndexedDB, not the vocabulary Dexie schema:
+  this avoids a Dexie migration, keeps a pack write from blocking card writes, and lets
+  storage be cleared independently. A versioned blob is written and the small `packs`
+  pointer is flipped in one transaction; a failed update leaves the old pointer/blob
+  intact. Fixed `host_permissions` cover github.com and its release-asset redirect hosts.
+  The download verifies catalogue byte length, SHA-256, pack schema and pair before
+  storing; a local `.gz` can be installed through the same path. This is the one deliberate
+  exception to "only the background performs network I/O": provider and Anki traffic still
+  stays in the background.
+- **Pack catalogue and pack are separate release assets.** `packs/manifest.json` is the
+  small schema-1 catalogue (pair, version, file, bytes, SHA-256, schema, counts, license);
+  the `.json.gz` is fetched only on an explicit install. A rebuild upserts the entry and
+  must bump `--built` together with the hash. `release.ts` names the public `packs-v1`
+  release; a fork overrides it and the fixed GitHub hosts.
 - **bun is the only package manager**; `bun.lock` is the only lockfile.
 - **TypeScript pinned to 6.0.3**, not 7.x: typescript-eslint 8.74 refuses to load TS 7,
   which would disable linting entirely. Revisit when typescript-eslint supports TS 7.

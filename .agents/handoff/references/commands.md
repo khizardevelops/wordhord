@@ -6,8 +6,7 @@ Document the all essential and relevant commands for working on this project. Ke
 
 ## Tooling (bun)
 
-bun is the package manager and script runner. No source exists yet, so the
-commands below are the ones the Phase 1 scaffold creates/uses.
+bun is the package manager and script runner.
 
 ```bash
 bunx wxt@latest init . --template svelte   # scaffold (Phase 1, milestone 1)
@@ -26,11 +25,11 @@ bun run build        # chrome-mv3 production build -> .output/chrome-mv3 (alias 
 bun run build:firefox # firefox-mv3 event-page build -> .output/firefox-mv3
 bun run zip:firefox  # AMO archive .output/wordhord-<version>-firefox.zip (+ sources zip)
 bun run typecheck    # tsc --noEmit
-bun run test         # vitest run (292 specs, 32 files)
+bun run test         # vitest run (339 specs, 35 files)
 bun run lint         # eslint .
 bun run format       # prettier --write .
 bun run build:lexicon --input .cache/lexicon/es-extract.jsonl.gz --built 2026-12-08 --retrieved 2026-12-07
-                     # rebuild packs/es-en.json.gz + .meta.json + NOTICE
+                     # rebuild packs/es-en.json.gz + .meta.json + NOTICE + manifest.json
 ```
 
 **Why Chrome for Testing:** branded Chrome 137+ ignores `--load-extension`, and WXT refuses
@@ -67,6 +66,15 @@ manifest) and deletes its browser profile so the key does not linger on disk.
 `.cache/e2e-dashboard.mjs` writes the exported package to `.cache/dash-profile/exported.apkg`
 by capturing the download in-page, then reopens it with `sql.js` to assert schema, notes,
 cards and orphans. Real-Anki acceptance is still manual.
+
+Offline pack release (after `bun run build:lexicon`):
+
+```bash
+gh release create packs-v1 --target phase-4-offline-packs \
+  --title "Offline dictionary packs v1" \
+  packs/manifest.json packs/es-en.json.gz packs/es-en.meta.json packs/NOTICE
+curl -fsSL https://github.com/khizardevelops/wordhord/releases/download/packs-v1/manifest.json
+```
 
 Firefox: `about:debugging` → This Firefox → Load Temporary Add-on → `.output/firefox-mv3/manifest.json`.
 
